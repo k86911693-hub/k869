@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verkäufe filtern</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #3a1d45; color: #e9d5f5; }
+    .navbar { background-color: #6a317c; }
+    .form-control, .form-select { background-color: #5a2c66; color: #e9d5f5; border: 1px solid #8e44ad; }
+    .btn-primary { background-color: #8e44ad; border: none; }
+    .btn-primary:hover { background-color: #732d91; }
+    .card { background-color: #5a2c66; border: 1px solid #8e44ad; margin-bottom: 1rem; }
+    #vorschlaegeListe {
+      background-color: #5a2c66;
+      color: #e9d5f5;
+      border: 1px solid #8e44ad;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    #vorschlaegeListe li {
+      padding: 5px;
+      cursor: pointer;
+    }
+    #vorschlaegeListe li:hover {
+      background-color: #732d91;
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar navbar-dark">
+    <div class="container-fluid d-flex align-items-center justify-content-between">
+      <span class="navbar-brand">Verkäufe nach Kunde</span>
+      <div class="d-flex align-items-center">
+        <a href="verkauf.html" class="btn btn-outline-light me-2">Zurück</a>
+        
+      </div>
+    </div>
+  </nav>
+
+  <div class="container mt-5">
+    <h2 class="mb-4">Verkäufe filtern</h2>
+    <form id="filterForm" class="row g-3">
+      <div class="col-md-4 position-relative">
+        <label for="namefb" class="form-label">Kunde (NameFB)</label>
+        <input id="namefb" type="text" class="form-control" autocomplete="off" required>
+        <ul id="vorschlaegeListe" class="list-group"></ul>
+      </div>
+      <div class="col-md-3">
+        <label for="startdatum" class="form-label">Von</label>
+        <input type="date" class="form-control" id="startdatum">
+      </div>
+      <div class="col-md-3">
+        <label for="enddatum" class="form-label">Bis</label>
+        <input type="date" class="form-control" id="enddatum">
+      </div>
+      <div class="col-md-2 d-grid align-items-end">
+        <button type="submit" class="btn btn-primary">Filtern</button>
+      </div>
+    </form>
+
+    <!-- Nichtzahler-Button und Status immer oberhalb der Ergebnisse -->
+    <div class="mt-4 mb-2">
+      <span id="nichtzahler-status" style="margin-left:1em;"></span>
+    </div>
+
+    <div class="mt-3" id="ergebnisse">
+      <!-- Hier werden die Verkaufsergebnisse angezeigt -->
+    </div>
+  </div>
+
+  <footer class="mt-5 text-center">
+    <p>&copy; 2025 Verkaufsverwaltung</p>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://apis.google.com/js/api.js"></script>
+</script>
+<script type="module">
+// ...existing code...
+import { supabase } from './supabase.js';
+
+// Hilfsfunktion: Kunden aus IndexedDB holen (wie Supabase-Query)
+async function getKundenVorschlaegeOffline(eingabe) {
+  if (!window.idbProm) return [];
+  const db = await window.idbProm;
+  const tx = db.transaction('kunden', 'readonly');
+  const store = tx.objectStore('kunden');
+  const alle = await store.getAll();
+  // Präfixsuche wie .ilike('anzeigename', `${eingabe}%`)
+  // Zusätzlich: exakte Übereinstimmung anzeigename oder namefb (wie Supabase .ilike)
+  const lower = eingabe.toLowerCase();
+  return alle.filter(k => {
+    if (typeof k.anzeigename === 'string' && k.anzeigename.toLowerCase().startsWith(lower)) return true;
+    if (typeof k.namefb === 'string' && k.namefb.toLowerCase().startsWith(lower)) return true;
+    return false;
+  });
+}
+
+// Hilfsfunktion: Kunde nach namefb aus IndexedDB holen
+async function getKundeByNamefbOffline(namefb) {
+  if (!window.idbProm) return null;
+  const db = await window.idbProm;
+  const tx = db.transaction('kunden', 'readonly');
+  const store = tx.objectStore('kunden');
+  const alle = await store.getAll();
+  return alle.find(k => k.namefb === namefb);
+}
+
+// Hilfsfunktion: Verkäufe aus IndexedDB holen
+async function getVerkaeufeOffline(kundeId, startdatum, enddatum) {
+  if (!window.idbProm) return [];
+  const db = await window.idbProm;
+  const tx = db.transaction('verkauf', 'readonly');
+  const store = tx.objectStore('verkauf');
+  const alle = await store.getAll();
+  return alle.filter(v => v.kunde_id === kundeId && v.datum >= startdatum && v.datum <= enddatum);
+}
+
+// Hilfsfunktion: Gutschriften aus IndexedDB holen
+async function getGutschriftenOffline(namefb, startdatum, enddatum) {
+  if (!window.idbProm) return [];
+  const db = await window.idbProm;
+  const tx = db.transaction('gutschrift', 'readonly');
+  const store = tx.objectStore('gutschrift');
+  const alle = await store.getAll();
+  return alle.filter(g => g.namefb === namefb && !g.eingeloest_am && g.datum >= startdatum && g.datum <= enddatum);
+}
+
+// Hilfsfunktion: Kunde nach anzeigename ODER namefb (für Nichtzahler-Button)
+async function getKundeByAnzeigenameOrNamefbOffline(namefb) {
+  if (!window.idbProm) return null;
+  const db = await window.idbProm;
+  const tx = db.transaction('kunden', 'readonly');
+  const store = tx.objectStore('kunden');
+  const alle = await store.getAll();
+  return alle.find(k => k.anzeigename === namefb || k.namefb === namefb);
+}
+
+// --- Rollen-Logik: Userrolle aus localStorage holen ---
+const userRolle = localStorage.getItem('userRolle') || 'rolle1';
+console.log('Aktuelle Rolle:', userRolle);
+
+// --- NEU: Nach "Zurück" aus dem Cache die Auflistung neu laden ---
+window.addEventListener('pageshow', function(event) {
+  if (event.persisted) {
+    const filterForm = document.getElementById('filterForm');
+    if (filterForm) filterForm.dispatchEvent(new Event('submit'));
+  }
+});
+
+const namefbInput = document.getElementById('namefb');
+const vorschlaegeListe = document.getElementById('vorschlaegeListe');
+const filterForm = document.getElementById('filterForm');
+const ergebnisseContainer = document.getElementById('ergebnisse');
+
+let ausgewaehlterNamefb = null;
+
+// --- Kunden-Auswahl aus localStorage wiederherstellen ---
+document.addEventListener('DOMContentLoaded', () => {
+  // Nach dem Laden: Feld leeren und keine Auswahl setzen
+  namefbInput.value = '';
+  ausgewaehlterNamefb = null;
+  // Optional: auch gespeicherte Auswahl im localStorage löschen
+  localStorage.removeItem('ausgewaehlterNamefb');
+  localStorage.removeItem('ausgewaehlterAnzeigename');
+  localStorage.removeItem('ausgewaehltesStartdatum');
+  localStorage.removeItem('ausgewaehltesEnddatum');
+  document.getElementById('namefb').focus();
+});
+
+// Autocomplete für Kundenname (online/offline)
+namefbInput.addEventListener('input', async () => {
+  const eingabe = namefbInput.value.trim();
+
+  if (eingabe.length === 0) {
+    vorschlaegeListe.style.display = 'none';
+    ausgewaehlterNamefb = null;
+    return;
+  }
+
+  let data = [];
+  let error = null;
+  if (navigator.onLine) {
+    const res = await supabase
+      .from('kunden')
+      .select('anzeigename, namefb')
+      .ilike('anzeigename', `${eingabe}%`);
+    data = res.data || [];
+    error = res.error;
+  } else {
+    // Offline: Hole alle Kunden und filtere wie in add_verkauf.js
+    if (!window.idbProm) {
+      data = [];
+    } else {
+      const db = await window.idbProm;
+      const tx = db.transaction('kunden', 'readonly');
+      const store = tx.objectStore('kunden');
+      const alle = await store.getAll();
+      const lower = eingabe.toLowerCase();
+      data = alle.filter(k => {
+        if (typeof k.anzeigename === 'string' && k.anzeigename.toLowerCase().startsWith(lower)) return true;
+        if (typeof k.namefb === 'string' && k.namefb.toLowerCase().startsWith(lower)) return true;
+        return false;
+      });
+    }
+  }
+
+  if (error) {
+    console.error('Fehler beim Abrufen der Vorschläge:', error);
+    return;
+  }
+
+  vorschlaegeListe.innerHTML = '';
+  aktuellerIndex = -1; // Index für Tastatursteuerung zurücksetzen
+  if (data.length > 0) {
+    data.forEach(kunde => {
+      const li = document.createElement('li');
+      li.textContent = kunde.anzeigename || kunde.namefb || '';
+      li.classList.add('list-group-item');
+      li.addEventListener('mousedown', (e) => {
+        // mousedown statt click, damit Auswahl vor blur-Event erfolgt
+        namefbInput.value = kunde.anzeigename || kunde.namefb || '';
+        ausgewaehlterNamefb = kunde.namefb;
+        localStorage.setItem('ausgewaehlterNamefb', kunde.namefb);
+        localStorage.setItem('ausgewaehlterAnzeigename', kunde.anzeigename || kunde.namefb || '');
+        vorschlaegeListe.style.display = 'none';
+        e.preventDefault();
+      });
+      vorschlaegeListe.appendChild(li);
+    });
+    vorschlaegeListe.style.display = 'block';
+  } else {
+    vorschlaegeListe.style.display = 'none';
+    ausgewaehlterNamefb = null;
+  }
+});
+
+namefbInput.addEventListener('blur', () => {
+  setTimeout(() => {
+    vorschlaegeListe.style.display = 'none';
+  }, 200);
+});
+
+let aktuellerIndex = -1;
+namefbInput.addEventListener('keydown', (event) => {
+  const vorschlaege = vorschlaegeListe.querySelectorAll('li');
+  if (vorschlaege.length > 0) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      aktuellerIndex = (aktuellerIndex + 1) % vorschlaege.length;
+      markiereVorschlag(vorschlaege, aktuellerIndex);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      aktuellerIndex = (aktuellerIndex - 1 + vorschlaege.length) % vorschlaege.length;
+      markiereVorschlag(vorschlaege, aktuellerIndex);
+    } else if (event.key === 'Tab') {
+      if (aktuellerIndex >= 0 && aktuellerIndex < vorschlaege.length) {
+        event.preventDefault();
+        vorschlaege[aktuellerIndex].click();
+        document.getElementById('startdatum').focus();
+      }
+    }
+  }
+});
+
+function markiereVorschlag(vorschlaege, index) {
+  vorschlaege.forEach((vorschlag, i) => {
+    if (i === index) {
+      vorschlag.classList.add('active');
+      vorschlag.scrollIntoView({ block: 'nearest' });
+    } else {
+      vorschlag.classList.remove('active');
+    }
+  });
+}
+
+// Filterformular absenden (online/offline)
+filterForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+
+  if (!ausgewaehlterNamefb) {
+    alert('Bitte wählen Sie einen Kunden aus der Vorschlagsliste aus.');
+    return;
+  }
+
+  const namefb = ausgewaehlterNamefb;
+  const startdatum = document.getElementById('startdatum').value;
+  const enddatum = document.getElementById('enddatum').value;
+
+  if (!namefb || !startdatum || !enddatum) {
+    alert('Bitte füllen Sie alle Felder aus.');
+    return;
+  }
+
+  let kunde = null;
+  let kundenError = null;
+  if (navigator.onLine) {
+    const res = await supabase
+      .from('kunden')
+      .select('id, anzeigename, kundennummer, nicht_zahler')
+      .eq('namefb', namefb)
+      .single();
+    kunde = res.data;
+    kundenError = res.error;
+  } else {
+    kunde = await getKundeByNamefbOffline(namefb);
+  }
+
+  if (kundenError || !kunde || !kunde.id) {
+    alert('Kunde nicht gefunden.');
+    return;
+  }
+
+  // NICHTZAHLER-Status anzeigen
+  const statusSpan = document.getElementById('nichtzahler-status');
+  if (statusSpan) {
+    if (kunde.nicht_zahler) {
+      statusSpan.textContent = 'NICHTZAHLER';
+      statusSpan.style.color = 'red';
+      statusSpan.style.fontWeight = 'bold';
+    } else {
+      statusSpan.textContent = '';
+      statusSpan.style.color = '';
+      statusSpan.style.fontWeight = '';
+    }
+  }
+
+  // Nach erfolgreichem Submit: Auswahl speichern
+  localStorage.setItem('ausgewaehlterNamefb', namefb);
+  localStorage.setItem('ausgewaehlterAnzeigename', document.getElementById('namefb').value);
+  localStorage.setItem('ausgewaehltesStartdatum', startdatum);
+  localStorage.setItem('ausgewaehltesEnddatum', enddatum);
+
+  let verkaeufe = [];
+  let error = null;
+  if (navigator.onLine) {
+    const res = await supabase
+      .from('verkauf')
+      .select('id, datum, artikel, menge, preis, kommissionsnummer, erstellt_von')
+      .eq('kunde_id', kunde.id)
+      .gte('datum', startdatum)
+      .lte('datum', enddatum)
+      .order('datum', { ascending: true });
+    verkaeufe = res.data || [];
+    error = res.error;
+  } else {
+    verkaeufe = await getVerkaeufeOffline(kunde.id, startdatum, enddatum);
+  }
+
+  zeigeVerkaeufe(
+    verkaeufe || [],
+    namefb,
+    startdatum,
+    enddatum,
+    kunde.anzeigename,
+    kunde.kundennummer
+  );
+});
+
+// Verkäufe anzeigen (online/offline)
+async function zeigeVerkaeufe(verkaeufe, namefb, startdatum, enddatum, anzeigename, kundennummer) {
+  ergebnisseContainer.innerHTML = '';
+
+  // Anzeigename, Kundennummer und Status (ohne Button)
+  const infoDiv = document.createElement('div');
+  infoDiv.classList.add('mb-3');
+  infoDiv.innerHTML = `
+    <h5>
+      Kunde: ${anzeigename} (Kundennummer: ${kundennummer})
+      <span id="nichtzahler-status" style="margin-left:1em;"></span>
+    </h5>
+  `;
+  ergebnisseContainer.appendChild(infoDiv);
+
+  // Status immer anzeigen (unabhängig vom Button)
+  const statusSpan = document.getElementById('nichtzahler-status');
+  let kunde = null;
+  if (navigator.onLine) {
+    const res = await supabase
+      .from('kunden')
+      .select('nicht_zahler')
+      .eq('anzeigename', anzeigename)
+      .single();
+    kunde = res.data;
+  } else {
+    const alle = await getKundenVorschlaegeOffline(anzeigename);
+    kunde = alle && alle.length > 0 ? alle[0] : null;
+  }
+
+  if (statusSpan) {
+    if (kunde && kunde.nicht_zahler) {
+      statusSpan.textContent = 'NICHTZAHLER';
+      statusSpan.style.color = 'red';
+      statusSpan.style.fontWeight = 'bold';
+    } else {
+      statusSpan.textContent = '';
+      statusSpan.style.color = '';
+      statusSpan.style.fontWeight = '';
+    }
+  }
+
+  // Gutschriften laden
+  const safeNamefb = typeof namefb === 'string' ? namefb : (namefb && namefb.namefb ? namefb.namefb : '');
+  let gutschriften = [];
+  if (navigator.onLine) {
+    const res = await supabase
+      .from('gutschrift')
+      .select('datum, betrag, grund')
+      .eq('namefb', safeNamefb)
+      .is('eingeloest_am', null)
+      .gte('datum', startdatum)
+      .lte('datum', enddatum)
+      .order('datum', { ascending: true });
+    gutschriften = res.data || [];
+  } else {
+    gutschriften = await getGutschriftenOffline(safeNamefb, startdatum, enddatum);
+  }
+
+
+  // --- NEU: Verkäufe aus verkauf, bezahlt und storno ---
+  let alleVerkaeufe = [];
+  let kundeId = (kunde && kunde.id) ? kunde.id : null;
+  // Fallback: Wenn keine ID, versuche anhand anzeigename zu suchen
+  if (!kundeId && anzeigename) {
+    if (navigator.onLine) {
+      const res = await supabase
+        .from('kunden')
+        .select('id')
+        .eq('anzeigename', anzeigename)
+        .single();
+      if (res && res.data && res.data.id) {
+        kundeId = res.data.id;
+      }
+    } else {
+      const alle = await getKundenVorschlaegeOffline(anzeigename);
+      if (alle && alle.length > 0 && alle[0].id) {
+        kundeId = alle[0].id;
+      }
+    }
+  }
+  if (!kundeId) {
+    ergebnisseContainer.innerHTML += '<p style="color:red">Kunde nicht gefunden oder keine ID vorhanden.<br>Bitte prüfen Sie die Schreibweise oder wählen Sie einen anderen Kunden.</p>';
+    return;
+  }
+  if (navigator.onLine) {
+    // Online: hole alle Einträge aus den drei Tabellen
+    const [verkaufRes, bezahltRes, stornoRes] = await Promise.all([
+      supabase.from('verkauf').select('id, datum, artikel, menge, preis, kommissionsnummer, erstellt_von').eq('kunde_id', kundeId).gte('datum', startdatum).lte('datum', enddatum),
+      supabase.from('bezahlt').select('id, datum, artikel, menge, preis, kommissionsnummer, erstellt_von').eq('kunde_id', kundeId).gte('datum', startdatum).lte('datum', enddatum),
+      supabase.from('storno').select('id, datum, artikel, menge, preis, kommissionsnummer, erstellt_von').eq('kunde_id', kundeId).gte('datum', startdatum).lte('datum', enddatum)
+    ]);
+    const verkauf = (verkaufRes.data || []).map(v => ({...v, status: 'Offen', quelle: 'verkauf'}));
+    const bezahlt = (bezahltRes.data || []).map(v => ({...v, status: 'Bezahlt', quelle: 'bezahlt'}));
+    const storno = (stornoRes.data || []).map(v => ({...v, status: 'Storniert', quelle: 'storno'}));
+    alleVerkaeufe = [...verkauf, ...bezahlt, ...storno];
+  } else {
+    // Offline: hole aus IndexedDB
+    const verkauf = (await getVerkaeufeOffline(kundeId, startdatum, enddatum)).map(v => ({...v, status: 'Offen', quelle: 'verkauf'}));
+    // Analog für bezahlt und storno, falls offline verfügbar
+    let bezahlt = [];
+    let storno = [];
+    if (window.idbProm) {
+      const db = await window.idbProm;
+      const bezahltArr = await db.transaction('bezahlt', 'readonly').objectStore('bezahlt').getAll();
+      bezahlt = bezahltArr.filter(v => v.kunde_id === kundeId && v.datum >= startdatum && v.datum <= enddatum).map(v => ({...v, status: 'Bezahlt', quelle: 'bezahlt'}));
+      const stornoArr = await db.transaction('storno', 'readonly').objectStore('storno').getAll();
+      storno = stornoArr.filter(v => v.kunde_id === kundeId && v.datum >= startdatum && v.datum <= enddatum).map(v => ({...v, status: 'Storniert', quelle: 'storno'}));
+    }
+    alleVerkaeufe = [...verkauf, ...bezahlt, ...storno];
+  }
+
+  // Sortieren nach Datum
+  alleVerkaeufe.sort((a, b) => (a.datum || '').localeCompare(b.datum || ''));
+
+  if (alleVerkaeufe.length === 0) {
+    ergebnisseContainer.innerHTML += '<p>Keine Verkäufe gefunden.</p>';
+    // Gutschriften trotzdem anzeigen, falls vorhanden
+    if (gutschriften && gutschriften.length > 0) {
+      const gutschriftDiv = document.createElement('div');
+      gutschriftDiv.innerHTML = gutschriftenTabelleHTML(gutschriften);
+      ergebnisseContainer.appendChild(gutschriftDiv);
+    }
+    return;
+  }
+
+  const gesamtbetrag = alleVerkaeufe
+    .filter(v => !isNaN(parseFloat(v.preis)) && parseFloat(v.preis) > 0)
+    .reduce((summe, verkauf) => summe + parseFloat(verkauf.preis), 0);
+
+  const gutschriftSumme = (gutschriften && gutschriften.length > 0)
+    ? gutschriften.reduce((s, g) => s + parseFloat(g.betrag), 0)
+    : 0;
+
+  let gesamtbetragText = `Gesamtumsatz: ${gesamtbetrag.toFixed(2)} €`;
+  if (gutschriftSumme > 0) {
+    const abzug = (gesamtbetrag - gutschriftSumme).toFixed(2);
+    gesamtbetragText = `Gesamtumsatz abzüglich Gutschrift: ${abzug} €`;
+  }
+
+  // HTML-Ausgabe für die Seite
+  const gesamtbetragDiv = document.createElement('div');
+  gesamtbetragDiv.classList.add('mb-3');
+  gesamtbetragDiv.innerHTML = `<h4>${gesamtbetragText}</h4>`;
+  ergebnisseContainer.appendChild(gesamtbetragDiv);
+
+  const table = document.createElement('table');
+  table.classList.add('table', 'table-striped', 'table-hover');
+  table.innerHTML = `
+    <thead>
+      <tr>
+        <th>Datum</th>
+        <th>Artikel</th>
+        <th>Menge</th>
+        <th>Preis</th>
+        <th>Kommissionsnummer</th>
+        <th>Erstellt von</th>
+        <th>Status</th>
+        <th ${alleVerkaeufe.some(v => v.status === 'Offen') ? '' : 'style="display:none"'}>Bearbeiten</th>
+        <th ${alleVerkaeufe.some(v => v.status === 'Offen') ? '' : 'style="display:none"'}>Löschen</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${alleVerkaeufe.map((verkauf, index) => `
+        <tr data-index="${index}" data-original='${JSON.stringify(verkauf)}'>
+          <td>${formatDatumDE(verkauf.datum ?? '')}</td>
+          <td>${verkauf.artikel ?? ''}</td>
+          <td>${verkauf.menge !== undefined ? verkauf.menge : 1}</td>
+          <td>${verkauf.preis !== undefined && verkauf.preis !== null ? Number(verkauf.preis).toFixed(2) : ''}</td>
+          <td>${verkauf.kommissionsnummer ?? ''}</td>
+          <td>${verkauf.erstellt_von ?? ''}</td>
+          <td>${verkauf.status}</td>
+          ${verkauf.status === 'Offen' ? `<td><button class=\"btn btn-primary btn-sm edit-row\" data-id=\"${verkauf.id}\" data-index=\"${index}\">Bearbeiten</button></td><td><button class=\"btn btn-danger btn-sm delete-row\" data-id=\"${verkauf.id}\">Löschen</button></td>` : '<td style=\"display:none\"></td><td style=\"display:none\"></td>'}
+        </tr>
+      `).join('')}
+    </tbody>
+  `;
+  ergebnisseContainer.appendChild(table);
+
+  // Popup-Dialog für Bearbeiten
+  if (!document.getElementById('edit-popup')) {
+    const popup = document.createElement('div');
+    popup.id = 'edit-popup';
+    popup.style.display = 'none';
+    popup.style.position = 'fixed';
+    popup.style.top = '50%';
+    popup.style.left = '50%';
+    popup.style.transform = 'translate(-50%, -50%)';
+    popup.style.background = '#5a2c66';
+    popup.style.color = '#e9d5f5';
+    popup.style.border = '2px solid #8e44ad';
+    popup.style.padding = '2em';
+    popup.style.zIndex = '9999';
+    popup.style.minWidth = '320px';
+    popup.innerHTML = `
+      <h4>Verkauf bearbeiten</h4>
+      <form id="edit-form">
+        <div class="mb-2">
+          <label>Artikel</label>
+          <input type="text" class="form-control" id="edit-artikel" required>
+        </div>
+        <div class="mb-2">
+          <label>Menge</label>
+          <input type="number" class="form-control" id="edit-menge" min="1" required>
+        </div>
+        <div class="mb-2">
+          <label>Preis</label>
+          <input type="number" class="form-control" id="edit-preis" step="0.01" required>
+        </div>
+        <div class="mb-2">
+          <label>Kommissionsnummer</label>
+          <input type="text" class="form-control" id="edit-kommissionsnummer">
+        </div>
+        <div class="mb-2">
+          <label>Erstellt von</label>
+          <input type="text" class="form-control" id="edit-erstellt_von">
+        </div>
+        <div class="mb-2">
+          <label>Datum</label>
+          <input type="date" class="form-control" id="edit-datum" required>
+        </div>
+        <div class="d-flex justify-content-end mt-3">
+          <button type="submit" class="btn btn-primary me-2">Speichern</button>
+          <button type="button" class="btn btn-secondary" id="edit-cancel">Abbrechen</button>
+        </div>
+      </form>
+    `;
+    document.body.appendChild(popup);
+  }
+
+  // --- Buttons für rolle2 ausblenden (NACH dem Rendern!) ---
+  console.log('Aktuelle Rolle:', userRolle); // Debug-Ausgabe
+
+  if (userRolle === 'rolle2') {
+    ergebnisseContainer.querySelectorAll('.edit-row, .delete-row').forEach(btn => {
+      btn.style.display = 'none';
+    });
+  }
+
+  // PDF-Export-Button
+  const exportPdfButton = document.createElement('button');
+  exportPdfButton.textContent = 'PDF exportieren';
+  exportPdfButton.className = 'btn btn-secondary mb-3';
+  exportPdfButton.onclick = () => {
+    exportiereVerkaeufeAlsPDF(
+      alleVerkaeufe,
+      gutschriften,
+      safeNamefb,
+      kundennummer,
+      startdatum,
+      enddatum
+    );
+  };
+  ergebnisseContainer.prepend(exportPdfButton);
+
+  // --- Gutschriften unterhalb der Tabelle anzeigen ---
+  if (gutschriften && gutschriften.length > 0) {
+    const gutschriftDiv = document.createElement('div');
+    gutschriftDiv.innerHTML = gutschriftenTabelleHTML(gutschriften);
+    ergebnisseContainer.appendChild(gutschriftDiv);
+  }
+}
+
+// Event-Delegation für Bearbeiten- und Löschen-Button
+ergebnisseContainer.addEventListener('click', async function(event) {
+  if (event.target.classList.contains('edit-row')) {
+    const id = event.target.getAttribute('data-id');
+    const index = event.target.getAttribute('data-index');
+    if (id && typeof index !== 'undefined') {
+      // Hole die Originaldaten aus der Zeile
+      const row = event.target.closest('tr');
+      const original = row.getAttribute('data-original');
+      let verkauf = {};
+      try {
+        verkauf = JSON.parse(original);
+      } catch (e) {}
+      // Fülle das Popup-Formular
+      document.getElementById('edit-artikel').value = verkauf.artikel ?? '';
+      document.getElementById('edit-menge').value = verkauf.menge ?? 1;
+      document.getElementById('edit-preis').value = verkauf.preis ?? '';
+      document.getElementById('edit-kommissionsnummer').value = verkauf.kommissionsnummer ?? '';
+      document.getElementById('edit-erstellt_von').value = verkauf.erstellt_von ?? '';
+      document.getElementById('edit-datum').value = verkauf.datum ? (verkauf.datum.length === 10 ? verkauf.datum : verkauf.datum.substring(0,10)) : '';
+      // Zeige das Popup
+      const popup = document.getElementById('edit-popup');
+      popup.style.display = 'block';
+
+      // Abbrechen-Button
+      document.getElementById('edit-cancel').onclick = () => {
+        popup.style.display = 'none';
+      };
+
+      // Speichern-Button
+      document.getElementById('edit-form').onsubmit = async function(e) {
+        e.preventDefault();
+        // Hole die neuen Werte
+        const neuesObj = {
+          artikel: document.getElementById('edit-artikel').value,
+          menge: Number(document.getElementById('edit-menge').value),
+          preis: Number(document.getElementById('edit-preis').value),
+          kommissionsnummer: document.getElementById('edit-kommissionsnummer').value,
+          erstellt_von: document.getElementById('edit-erstellt_von').value,
+          datum: document.getElementById('edit-datum').value
+        };
+        // Update in Supabase
+        const { error } = await supabase
+          .from('verkauf')
+          .update(neuesObj)
+          .eq('id', id);
+        if (error) {
+          alert('Fehler beim Speichern!');
+        } else {
+          popup.style.display = 'none';
+          filterForm.dispatchEvent(new Event('submit'));
+        }
+      };
+    }
+  }
+  if (event.target.classList.contains('delete-row')) {
+    const id = event.target.getAttribute('data-id');
+    if (id && confirm('Diesen Verkauf wirklich löschen?')) {
+      // 1. Hole den Datensatz, der gelöscht werden soll
+      const { data: verkauf, error: fetchError } = await supabase
+        .from('verkauf')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (fetchError || !verkauf) {
+        alert('Fehler beim Laden des Verkaufs!');
+        return;
+      }
+
+      // 2. Username aus LocalStorage holen
+      const username = localStorage.getItem('username') || '';
+
+      // 3. Nur die Felder einfügen, die in verkauf_archiv existieren!
+      const insertObj = {
+        namefb: verkauf.namefb,
+        artikel: verkauf.artikel,
+        preis: verkauf.preis,
+        datum: verkauf.datum,
+        preis_kommission: verkauf.preis_kommission,
+        kommissionsnummer: verkauf.kommissionsnummer,
+        menge: verkauf.menge,
+        rechnungsnummer: verkauf.rechnungsnummer,
+        geloescht_von: username
+        // archiviert_am und ablaufdatum werden ggf. durch Trigger gesetzt
+        // id NICHT setzen, wird automatisch vergeben!
+      };
+
+      const { error: insertError } = await supabase
+        .from('verkauf_archiv')
+        .insert([insertObj]);
+
+      if (insertError) {
+        alert('Fehler beim Verschieben ins Archiv!');
+        return;
+      }
+
+      // 4. Dann aus "verkauf" löschen
+      const { error } = await supabase
+        .from('verkauf')
+        .delete()
+        .eq('id', id);
+
+      if (error) {
+        alert('Fehler beim Löschen!');
+      } else {
+        filterForm.dispatchEvent(new Event('submit'));
+      }
+    }
+  }
+});
+
+function gutschriftenTabelleHTML(gutschriften) {
+  const summe = gutschriften.reduce((s, g) => s + parseFloat(g.betrag), 0);
+  return `
+    <h5 class="mt-4">Gutschriften für diesen Kunden:</h5>
+    <table class="table table-bordered mt-2">
+      <thead>
+        <tr>
+          <th>Datum</th>
+          <th>Betrag</th>
+          <th>Grund</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${gutschriften.map(g =>
+          `<tr>
+            <td>${g.datum}</td>
+            <td>${Number(g.betrag).toFixed(2)} €</td>
+            <td>${g.grund ?? ''}</td>
+          </tr>`
+        ).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th>Summe</th>
+          <th>${summe.toFixed(2)} €</th>
+          <th></th>
+        </tr>
+      </tfoot>
+    </table>
+  `;
+}
+
+document.getElementById('startdatum').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    event.target.showPicker();
+    setTimeout(() => {
+      document.getElementById('enddatum').focus();
+    }, 0);
+  }
+});
+
+document.getElementById('enddatum').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    event.target.showPicker();
+    setTimeout(() => {
+      document.getElementById('filterForm').querySelector('button[type="submit"]').focus();
+    }, 0);
+  }
+});
+
+// PDF-Export
+async function exportiereVerkaeufeAlsPDF(verkaeufe, gutschriften, namefb, kundennummer, startdatum, enddatum) {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF();
+
+  // Farben
+  const mainColor = [120, 144, 156];
+  const accentColor = [230, 230, 250];
+  const tableHeaderColor = [80, 80, 80];
+
+  // Titel
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(22);
+  pdf.setTextColor(...mainColor);
+  pdf.text('Verkaufsübersicht', 105, 18, { align: 'center' });
+
+  // Kundendaten
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(12);
+  pdf.setTextColor(50, 50, 50);
+  pdf.text(`Kunde: ${namefb} (Kundennummer: ${kundennummer})`, 14, 30);
+  pdf.text(`Zeitraum: ${formatDatumDE(startdatum)} bis ${formatDatumDE(enddatum)}`, 14, 38);
+
+  // Abstand nach Kundendaten
+  let y = 46;
+
+  // Gesamtbetrag
+  const gesamtbetrag = verkaeufe
+    .filter(v => !isNaN(parseFloat(v.preis)) && parseFloat(v.preis) > 0)
+    .reduce((summe, verkauf) => summe + parseFloat(verkauf.preis), 0);
+
+  const gutschriftSumme = (gutschriften && gutschriften.length > 0)
+    ? gutschriften.reduce((s, g) => s + parseFloat(g.betrag), 0)
+    : 0;
+
+  let gesamtbetragText = `Gesamtumsatz: ${gesamtbetrag.toFixed(2)} €`;
+  if (gutschriftSumme > 0) {
+    const abzug = (gesamtbetrag - gutschriftSumme).toFixed(2);
+    gesamtbetragText = `Gesamtumsatz abzüglich Gutschrift: ${abzug} €`;
+  }
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(15);
+  pdf.setTextColor(...mainColor);
+  pdf.text(gesamtbetragText, 14, y);
+
+  y += 8; // Abstand vor Tabelle
+
+  // Verkäufe-Tabelle
+  const gruppiert = {};
+  verkaeufe.forEach(v => {
+    if (!gruppiert[v.datum]) gruppiert[v.datum] = [];
+    gruppiert[v.datum].push(v);
+  });
+  const sortierteDatums = Object.keys(gruppiert).sort((a, b) => new Date(a) - new Date(b));
+
+  let body = [];
+  sortierteDatums.forEach(datum => {
+    body.push([
+      { content: formatDatumDE(datum), colSpan: 5, styles: { fontStyle: 'bold', fillColor: accentColor, textColor: mainColor, fontSize: 11, halign: 'left', cellPadding: 5 } }
+    ]);
+    gruppiert[datum].forEach(v => {
+      body.push([
+        formatDatumDE(v.datum),
+        v.artikel,
+        v.menge !== undefined ? v.menge : 1,
+        v.preis !== undefined && v.preis !== null ? Number(v.preis).toFixed(2) : '',
+        v.kommissionsnummer ?? ''
+      ]);
+    });
+  });
+
+  pdf.autoTable({
+    head: [[
+      { content: 'Datum', styles: { halign: 'left', fontStyle: 'bold', fontSize: 11 } },
+      { content: 'Artikel', styles: { halign: 'left', fontStyle: 'bold', fontSize: 11 } },
+      { content: 'Menge', styles: { halign: 'right', fontStyle: 'bold', fontSize: 11 } },
+      { content: 'Preis', styles: { halign: 'right', fontStyle: 'bold', fontSize: 11 } },
+      { content: 'Kommissionsnummer', styles: { halign: 'center', fontStyle: 'bold', fontSize: 11 } }
+    ]],
+    body: body,
+    startY: y,
+    theme: 'striped',
+    headStyles: { fillColor: mainColor, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 11, lineWidth: 0.2 },
+    bodyStyles: { textColor: [50,50,50], fontSize: 10, lineWidth: 0.1 },
+    alternateRowStyles: { fillColor: [245,245,245] },
+    styles: { cellPadding: 3, font: 'helvetica', lineColor: [220, 220, 220] }
+  });
+
+  // Gutschriften-Tabelle (falls vorhanden)
+  if (gutschriften && gutschriften.length > 0) {
+    let yG = 60;
+    if (pdf.lastAutoTable && typeof pdf.lastAutoTable.finalY === 'number') {
+      yG = pdf.lastAutoTable.finalY + 12;
+    }
+
+    // Überschrift Gutschriften
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(13);
+    pdf.setTextColor(...mainColor);
+    pdf.text('Offene Gutschriften:', 14, yG);
+
+    // Tabelle Gutschriften
+    let gBody = gutschriften.map(g => [
+      formatDatumDE(g.datum),
+      Number(g.betrag).toFixed(2) + ' €',
+      g.grund ?? ''
+    ]);
+    pdf.autoTable({
+      head: [[ 'Datum', 'Betrag', 'Grund' ]],
+      body: gBody,
+      startY: yG + 3,
+      theme: 'grid',
+      headStyles: { fillColor: mainColor, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 11 },
+      bodyStyles: { textColor: [50,50,50], fontSize: 10 },
+      alternateRowStyles: { fillColor: [245,245,245] },
+      styles: { cellPadding: 2.5, font: 'helvetica', lineColor: [220, 220, 220] }
+    });
+  }
+
+  // Fußzeile
+  pdf.setFont('helvetica', 'italic');
+  pdf.setFontSize(8);
+  pdf.setTextColor(160, 160, 160);
+  pdf.text('Erstellt mit Zwerg&Muppi Verkaufssystem', 105, 287, { align: 'center' });
+
+  // Dateiname
+  const startDE = formatDatumDE(startdatum).replace(/\./g, '-');
+  const endDE = formatDatumDE(enddatum).replace(/\./g, '-');
+  const safeNamefb = typeof namefb === 'string' ? namefb : (namefb && namefb.namefb ? namefb.namefb : '');
+  const fileName = `verkaeufe_${safeNamefb.replace(/[^a-zA-Z0-9_-]/g, '_')}_${startDE}_bis_${endDE}.pdf`;
+
+  // PDF als Blob erzeugen
+  const pdfBlob = pdf.output('blob');
+
+  // PDF im Supabase-Bucket "filter" speichern
+  try {
+    const { error: uploadError } = await supabase.storage
+      .from('filter')
+      .upload(fileName, pdfBlob, {
+        contentType: 'application/pdf',
+        upsert: true,
+      });
+
+    if (uploadError) {
+      alert('Fehler beim Hochladen der PDF in Supabase!');
+      return;
+    }
+
+    // Nach erfolgreichem Upload: Link und Ablaufdatum in pdflinks speichern
+    const publicUrl = supabase.storage
+      .from('filter')
+      .getPublicUrl(fileName).data.publicUrl;
+
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    const { error: insertError } = await supabase
+      .from('pdflinks')
+      .insert([
+        { link: publicUrl, expires_at: expiresAt }
+      ]);
+
+    if (insertError) {
+      alert('PDF-Link konnte nicht in der Datenbank gespeichert werden!');
+      return;
+    }
+
+    window.location.href = 'pdf_links.html';
+  } catch (err) {
+    alert('Fehler beim Hochladen der PDF in Supabase!');
+    return;
+  }
+}
+
+function formatDatumDE(datum) {
+  if (!datum) return '';
+  if (/^\d{2}\.\d{2}\.\d{4}$/.test(datum)) return datum;
+  if (/^\d{4}-\d{2}-\d{2}/.test(datum)) {
+    const [y, m, d] = datum.split('-');
+    return `${d}.${m}.${y}`;
+  }
+  return datum;
+}
+
+// ...existing code...
+</script>
+</body>
+</html>

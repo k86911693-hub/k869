@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF-Links</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #3a1d45;
+            color: #e9d5f5;
+            font-family: 'Arial', sans-serif;
+            animation: fadeIn 1s;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .navbar {
+            background-color: #6a317c;
+        }
+        .navbar a {
+            color: #e9d5f5 !important;
+            text-decoration: none;
+            cursor: default;
+        }
+        .navbar a:hover {
+            color: #cda6e0 !important;
+        }
+        .btn-outline-light {
+            background-color: transparent;
+            border: 1px solid #e9d5f5;
+            color: #e9d5f5;
+        }
+        .btn-outline-light:hover {
+            background-color: #6a317c;
+            color: #cda6e0;
+        }
+        .card {
+            background-color: #5a2c66;
+            border: 2px solid #8e44ad;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
+        }
+        .card-header {
+            background-color: #8e44ad;
+            color: white;
+        }
+        footer {
+            background-color: #6a317c;
+            color: #e9d5f5;
+            text-align: center;
+            padding: 15px 0;
+        }
+        h1 {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #e9d5f5;
+        }
+        p {
+            font-size: 1.2rem;
+            color: #cda6e0;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <span class="navbar-brand"><strong>PDF-Links</strong></span>
+            <div class="ms-auto">
+                <a href="index.html" class="btn btn-outline-light me-2">Home</a>
+                <a href="verkauf.html" class="btn btn-outline-light me-2">Verkauf</a>
+                <a href="rechnung.html" class="btn btn-outline-light me-2">Rechnung</a>
+                <a href="kommission.html" class="btn btn-outline-light">Kommission</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <h1 class="text-center">Gespeicherte PDF-Links</h1>
+        <div id="pdf-links" class="mt-4">
+            <!-- Links werden hier dynamisch eingefügt -->
+        </div>
+    </div>
+
+    <footer>
+        <p>&copy; 2025 Verkaufsverwaltung. Alle Rechte vorbehalten.</p>
+    </footer>
+
+    <script type="module">
+        import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+        const supabaseUrl = 'https://mibyeyujimmgucfgashg.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pYnlleXVqaW1tZ3VjZmdhc2hnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NTU2NzU2MiwiZXhwIjoyMDYxMTQzNTYyfQ.g0cUyzQcmuZ9lLjRnag5wawi0qp_Y9KoZMHSC2864YY';
+        const supabase = createClient(supabaseUrl, supabaseKey);
+
+        // Direkt-Download-Funktion für PDFs aus Supabase
+        window.direktDownload = async function(url, fileName) {
+            try {
+                // Supabase Storage: Hole die Datei direkt über die Storage-API (sicherer und garantiert PDF)
+                // Extrahiere Bucket und Pfad aus der URL
+                const urlObj = new URL(url);
+                const pathMatch = urlObj.pathname.match(/\/storage\/v1\/object\/(?:public|sign)\/(.+)/);
+                if (!pathMatch) throw new Error('Pfad zur Datei konnte nicht ermittelt werden!');
+                const filePath = pathMatch[1];
+                const [bucket, ...fileParts] = filePath.split('/');
+                const fileKey = fileParts.join('/');
+
+                // Lade die Datei direkt aus Supabase Storage
+                const { data, error } = await supabase.storage.from(bucket).download(fileKey);
+                if (error || !data) throw new Error('Download aus Supabase fehlgeschlagen!');
+
+                // Der Rückgabewert von supabase-js v2 ist bereits ein Blob!
+                let blob = data;
+                // Fallback für ältere Versionen: falls data ein Response ist, hole den Blob explizit
+                if (typeof data.arrayBuffer === 'function' && !(data instanceof Blob)) {
+                    blob = new Blob([await data.arrayBuffer()], { type: 'application/pdf' });
+                }
+
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = fileName || 'download.pdf';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => {
+                    URL.revokeObjectURL(a.href);
+                    a.remove();
+                }, 200);
+            } catch (e) {
+                alert('Fehler beim Download: ' + e.message);
+            }
+        }
+
+        async function ladePdfLinks() {
+            const { data, error } = await supabase
+                .from('pdflinks')
+                .select('link, expires_at');
+
+            if (error) {
+                console.error('Fehler beim Laden der Links:', error);
+                alert('Fehler beim Laden der Links.');
+                return;
+            }
+
+            const linksContainer = document.getElementById('pdf-links');
+            if (data.length === 0) {
+                linksContainer.innerHTML = '<p>Keine Links gefunden.</p>';
+                return;
+            }
+
+            const now = new Date();
+
+            // Gruppierung vorbereiten
+            const gruppen = {
+                tagesumsatz: [],
+                filter: [],
+                rechnungen: [],
+                kommi: []
+            };
+
+            for (const item of data) {
+                const expiresAt = new Date(item.expires_at);
+                if (expiresAt < now) {
+                    await loescheLink(item.link);
+                    continue;
+                }
+
+                const link = item.link;
+                // Für Rechnungen: Dateiname im Format "Anzeigename_Rechnungsnummer.pdf"
+                // Entferne Query-Parameter (z.B. ?token=...) aus dem Dateinamen
+                let fileName = decodeURIComponent(link.split('/').pop() || '').replace(/\?.*$/, '');
+                if (link.includes('/invoices/rechnungen/')) {
+                    // Versuche Rechnungsnummer und Name zu extrahieren
+                    // Erlaubt auch Bindestriche und Umlaute im Namen
+                    const match = fileName.match(/^RE_([^_]+)_(RZ\w+)\.pdf$/i);
+                    let anzeigename = '';
+                    let rechnungsnummer = '';
+                    if (match) {
+                        // Namefb und Rechnungsnummer aus dem Dateinamen
+                        const namefb = match[1];
+                        rechnungsnummer = match[2];
+                        // Anzeigename aus Map, sonst namefb (beide trims)
+                        const namefbTrim = namefb.trim();
+                        anzeigename = (anzeigenamenMap && anzeigenamenMap[namefbTrim]) ? anzeigenamenMap[namefbTrim] : namefbTrim;
+                    } else {
+                        // Fallback: alles vor .pdf
+                        anzeigename = fileName.replace(/\.pdf$/i, '');
+                    }
+                    // Wenn keine Rechnungsnummer gefunden, nimm alles nach letztem Unterstrich
+                    if (!rechnungsnummer && fileName.includes('_')) {
+                        rechnungsnummer = fileName.replace(/.*_([^_]+)\.pdf$/i, '$1');
+                    }
+                    fileName = `${anzeigename}_${rechnungsnummer || ''}`.replace(/_+$/, '') + '.pdf';
+                }
+
+                // tagesumsatz: .../tagesumsatz/umsatz_NAME_2024-05-19.pdf
+                if (link.includes('/tagesumsatz/')) {
+                    // Beispiel: tagesumsatz_2025-05-28.pdf
+                    let anzeige = fileName;
+                    const match = fileName.match(/^tagesumsatz_(\d{4}-\d{2}-\d{2})\.pdf$/);
+                    if (match) {
+                        const datum = match[1].split('-').reverse().join('.');
+                        anzeige = `Tagesumsatz vom ${datum}`;
+                    }
+                    gruppen.tagesumsatz.push({
+                        link,
+                        fileName,
+                        anzeige,
+                        expiresAt
+                    });
+                }
+                // filter: .../filter/NAMEFB_ZEITRAUM.pdf
+                else if (link.includes('/filter/')) {
+                    // Versuche beide Formate zu erkennen: TT-MM-JJJJ und JJJJ-MM-TT
+                    let filterAnzeige = fileName;
+                    let match = fileName.match(/^verkaeufe_(.+)_(\d{2}-\d{2}-\d{4})_bis_(\d{2}-\d{2}-\d{4})\.pdf$/);
+                    if (match) {
+                        // Format: TT-MM-JJJJ
+                        let namefb = match[1].replace(/_/g, ' ').trim();
+                        let anzeigename = anzeigenamenMap[namefb] || namefb;
+                        let start = match[2].replace(/-/g, '.');
+                        let end = match[3].replace(/-/g, '.');
+                        filterAnzeige = `${anzeigename} ${start}-${end}`;
+                    } else {
+                        // Fallback für JJJJ-MM-TT
+                        match = fileName.match(/^verkaeufe_(.+)_(\d{4}-\d{2}-\d{2})_bis_(\d{4}-\d{2}-\d{2})\.pdf$/);
+                        if (match) {
+                            let namefb = match[1].replace(/_/g, ' ').trim();
+                            let anzeigename = anzeigenamenMap[namefb] || namefb;
+                            let start = match[2].split('-').reverse().join('.');
+                            let end = match[3].split('-').reverse().join('.');
+                            filterAnzeige = `${anzeigename} ${start}-${end}`;
+                        }
+                    }
+                    gruppen.filter.push({
+                        link, fileName, filterAnzeige, expiresAt
+                    });
+                }
+                // invoices/rechnungen: .../invoices/rechnungen/RE_Namefb_2024-05-19.pdf
+                else if (link.includes('/invoices/rechnungen/')) {
+                    // Beispiel: RE_Namefb_2024-05-19.pdf
+                    const match = fileName.match(/^RE_(.+)_(\d{4}-\d{2}-\d{2})\.pdf$/);
+                    let namefb = '', datum = '';
+                    if (match) {
+                        namefb = match[1];
+                        datum = match[2];
+                    }
+                    gruppen.rechnungen.push({
+                        link, fileName, namefb, datum, expiresAt
+                    });
+                }
+                // invoices/kommi: .../invoices/kommi/KOM1001_K12345_2024-05-19.pdf
+                else if (link.includes('/invoices/kommi/')) {
+                    // Beispiel: KOM1001_K12345_2024-05-19.pdf
+                    const match = fileName.match(/^(KOM\d+)_([^_]+)_(\d{4}-\d{2}-\d{2})\.pdf$/);
+                    let komnr = '', kommissionsnummer = '', datum = '';
+                    if (match) {
+                        komnr = match[1];
+                        kommissionsnummer = match[2];
+                        datum = match[3];
+                    }
+                    gruppen.kommi.push({
+                        link, fileName, komnr, kommissionsnummer, datum, expiresAt
+                    });
+                }
+            }
+
+            // Sortiere jede Gruppe nach Datum absteigend
+            for (const key in gruppen) {
+                gruppen[key].sort((a, b) => (b.datum || '').localeCompare(a.datum || ''));
+            }
+
+            // HTML-Ausgabe
+            let html = '';
+
+            // Tagesumsatz
+            if (gruppen.tagesumsatz.length > 0) {
+                html += `<div class="card mb-4"><div class="card-header">Tagesumsatz</div><ul class="list-group list-group-flush">`;
+                gruppen.tagesumsatz.forEach(item => {
+                    let anzeige = item.anzeige; // Das ist schon korrekt!
+                    html += `
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>${anzeige}</strong>
+                                <br><small class="text-muted">Ablauf: ${item.expiresAt.toLocaleDateString('de-DE')}</small>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText('${item.link}').then(()=>alert('Link kopiert!'))">Kopieren</button>
+                                <button class="btn btn-success btn-sm" onclick="direktDownload('${item.link}', '${item.fileName}')">Download</button>
+                                <a href="https://wa.me/491701234567?text=${encodeURIComponent('Hier ist dein Tagesumsatz-Link: ' + item.link)}" target="_blank" class="btn btn-success btn-sm">WhatsApp senden</a>
+                                <button class="btn btn-danger btn-sm" onclick="if(confirm('Wirklich löschen?')){window.loescheLink('${item.link}')}">Löschen</button>
+                            </div>
+                        </li>
+                    `;
+                });
+                html += `</ul></div>`;
+            }
+
+            // Filter
+            if (gruppen.filter.length > 0) {
+                html += `<div class="card mb-4"><div class="card-header">Filter</div><ul class="list-group list-group-flush">`;
+                gruppen.filter.forEach(item => {
+                    html += `
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>${item.filterAnzeige}</strong>
+                                <br><small class="text-muted">Ablauf: ${item.expiresAt.toLocaleDateString('de-DE')}</small>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText('${item.link}').then(()=>alert('Link kopiert!'))">Kopieren</button>
+                                <button class="btn btn-success btn-sm" onclick="direktDownload('${item.link}', '${item.fileName}')">Download</button>
+                                <button class="btn btn-success btn-sm" onclick="sendeWhatsapp('${item.link}')">WhatsApp senden</button>
+                                <button class="btn btn-danger btn-sm" onclick="if(confirm('Wirklich löschen?')){window.loescheLink('${item.link}')}">Löschen</button>
+                            </div>
+                        </li>
+                    `;
+                });
+                html += `</ul></div>`;
+            }
+
+            // Rechnungen
+            if (gruppen.rechnungen.length > 0) {
+                html += `<div class="card mb-4"><div class="card-header">Rechnungen</div><ul class="list-group list-group-flush">`;
+                gruppen.rechnungen.forEach(item => {
+                    // Extrahiere den Teil nach /rechnungen/
+                    let rechnungAnzeige = '';
+                    const match = item.link.match(/\/rechnungen\/([^?]+)/);
+                    if (match) {
+                        rechnungAnzeige = decodeURIComponent(match[1]);
+                    } else {
+                        rechnungAnzeige = item.fileName;
+                    }
+                    html += `
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>${rechnungAnzeige}</strong>
+                                <br><small class="text-muted">Ablauf: ${item.expiresAt.toLocaleDateString('de-DE')}</small>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText('${item.link}').then(()=>alert('Link kopiert!'))">Kopieren</button>
+                                <button class="btn btn-success btn-sm" onclick="direktDownload('${item.link}', '${item.fileName}')">Download</button>
+                                <button class="btn btn-danger btn-sm" onclick="if(confirm('Wirklich löschen?')){window.loescheLink('${item.link}')}">Löschen</button>
+                            </div>
+                        </li>
+                    `;
+                });
+                html += `</ul></div>`;
+            }
+
+            // Kommissionsabschlüsse
+            if (gruppen.kommi.length > 0) {
+                html += `<div class="card mb-4"><div class="card-header">Kommissionsabschlüsse</div><ul class="list-group list-group-flush">`;
+                gruppen.kommi.forEach(item => {
+                    // Extrahiere den Teil nach /kommi/ bis .pdf
+                    let kommiAnzeige = '';
+                    const match = item.link.match(/\/kommi\/([^?]+\.pdf)/i);
+                    if (match) {
+                        kommiAnzeige = decodeURIComponent(match[1]);
+                    } else {
+                        kommiAnzeige = item.fileName;
+                    }
+                    html += `
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>${kommiAnzeige}</strong>
+                                <br><small class="text-muted">Ablauf: ${item.expiresAt.toLocaleDateString('de-DE')}</small>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText('${item.link}').then(()=>alert('Link kopiert!'))">Kopieren</button>
+                                <button class="btn btn-success btn-sm" onclick="direktDownload('${item.link}', '${item.fileName}')">Download</button>
+                                <button class="btn btn-danger btn-sm" onclick="if(confirm('Wirklich löschen?')){window.loescheLink('${item.link}')}">Löschen</button>
+                            </div>
+                        </li>
+                    `;
+                });
+                html += `</ul></div>`;
+            }
+
+            linksContainer.innerHTML = html;
+        }
+
+        async function loescheLink(link) {
+            const url = new URL(link);
+            // Akzeptiere sowohl /public/ als auch /sign/
+            const pathMatch = url.pathname.match(/\/storage\/v1\/object\/(?:public|sign)\/(.+)/);
+            if (!pathMatch) {
+                alert('Pfad zur Datei konnte nicht ermittelt werden!');
+                return;
+            }
+            const filePath = pathMatch[1];
+            const [bucket, ...fileParts] = filePath.split('/');
+            const fileKey = fileParts.join('/');
+
+            const { error: storageError } = await supabase
+                .storage
+                .from(bucket)
+                .remove([fileKey]);
+            if (storageError) {
+                alert('Fehler beim Löschen der Datei im Storage: ' + storageError.message);
+                return;
+            }
+            const { error: dbError } = await supabase
+                .from('pdflinks')
+                .delete()
+                .eq('link', link);
+            if (dbError) {
+                alert('Fehler beim Löschen des Links aus der Tabelle: ' + dbError.message);
+                return;
+            }
+            ladePdfLinks();
+        }
+
+        function sendeWhatsapp(link) {
+            // Öffnet WhatsApp ohne Nummer, Text ist vorbefüllt, Kontakt kann gewählt werden
+            const waUrl = `https://wa.me/?text=${encodeURIComponent('Hier ist dein PDF-Link: ' + link)}`;
+            window.open(waUrl, '_blank');
+        }
+        window.sendeWhatsapp = sendeWhatsapp;
+        window.loescheLink = loescheLink;
+
+        // Anzeigenamen-Map laden
+        const { data: kunden } = await supabase
+            .from('kunden')
+            .select('namefb, anzeigename');
+        const anzeigenamenMap = {};
+        if (kunden) {
+            kunden.forEach(k => {
+                anzeigenamenMap[k.namefb.trim()] = k.anzeigename || k.namefb;
+            });
+        }
+
+        ladePdfLinks();
+    </script>
+</body>
+</html>

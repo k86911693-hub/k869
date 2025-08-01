@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Kundenverwaltung</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet"/>
+
+  <style>
+    body {
+      background-color: #3a1d45;
+      color: #e9d5f5;
+      font-family: 'Arial', sans-serif;
+      animation: fadeIn 1s;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .navbar {
+      background-color: #6a317c;
+    }
+    .navbar a {
+      color: #e9d5f5 !important;
+    }
+    .navbar a:hover {
+      color: #cda6e0 !important;
+    }
+    .btn-primary {
+      background-color: #8e44ad;
+      border: none;
+    }
+    .btn-primary:hover {
+      background-color: #6a317c;
+    }
+    .card {
+      background-color: #5a2c66;
+      border: 2px solid #8e44ad;
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    .card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
+    }
+    .card-header {
+      background-color: #8e44ad;
+      color: white;
+    }
+    footer {
+      background-color: #6a317c;
+      color: #e9d5f5;
+      text-align: center;
+      padding: 15px 0;
+    }
+    h1 {
+      font-size: 2.5rem;
+      font-weight: bold;
+      color: #e9d5f5;
+    }
+    p {
+      font-size: 1.2rem;
+      color: #cda6e0;
+    }
+  </style>
+</head>
+<body>
+
+  <nav class="navbar navbar-expand-lg navbar-dark">
+    <div class="container-fluid">
+      <span class="navbar-brand"><i class="fas fa-users"></i> Kundenverwaltung</span>
+      <div class="ms-auto d-flex align-items-center">
+        <a href="index.html" class="btn btn-outline-light me-2">Home</a>
+        <!-- WLAN- und Supabase-Symbol entfernt -->
+      </div>
+    </div>
+  </nav>
+
+  <div class="container mt-5">
+    <div class="text-center mb-4">
+      <h1>Kundenliste</h1>
+      <p>Gesamtanzahl der Kunden: <strong id="gesamt-kunden">0</strong></p>
+      <p>Anzahl der Kunden, die bearbeitet werden müssen: <strong id="bearbeiten-kunden">0</strong></p>
+    </div>
+
+    <!-- Button zum Hinzufügen eines neuen Kunden -->
+    <div class="row mb-4">
+      <div class="col-md-12 text-center">
+        <button id="add-kunde-btn" class="btn btn-success">
+          <i class="fas fa-user-plus"></i> Neuen Kunden erstellen
+        </button>
+      </div>
+    </div>
+    <!-- Modal für neuen Kunden -->
+    <div class="modal fade" id="addKundeModal" tabindex="-1" aria-labelledby="addKundeModalLabel" aria-hidden="true">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title text-dark fw-bold" id="addKundeModalLabel">Neuen Kunden erstellen</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+          </div>
+          <div class="modal-body" id="add-kunde-modal-body">
+            <!-- Formular wird dynamisch eingefügt -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row mb-4">
+      <div class="col-md-12 text-center position-relative">
+        <input type="text" id="kundensuche" class="form-control" placeholder="Kunden suchen (NameFB)" autocomplete="off" />
+        <ul id="vorschlaege" class="list-group mt-2" style="display: none; position: absolute; z-index: 1000; width: 100%;"></ul>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-striped table-hover">
+        <thead>
+          <tr>
+            <th>Kundennummer</th>
+            <th>NameFB</th>
+            <th> name</th>
+            <th>Nachname</th>
+            <th>Aktionen</th>
+          </tr>
+        </thead>
+        <tbody id="kunden-tbody">
+          <!-- Kunden werden hier dynamisch eingefügt -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer class="mt-auto">
+    <div class="container">
+      <p>&copy; 2025 Kundenverwaltung. Alle Rechte vorbehalten.</p>
+    </div>
+  </footer>
+
+  <!-- Modal für Kundenbearbeitung -->
+  <div class="modal fade" id="editKundeModal" tabindex="-1" aria-labelledby="editKundeModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title text-dark fw-bold" id="editKundeModalLabel">Kunde bearbeiten</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+        </div>
+        <div class="modal-body" id="edit-kunde-modal-body">
+          <!-- Formular wird dynamisch eingefügt -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supabase + Kundenlogik laden -->
+
+  <script type="module">
+  // Online-/Offline-Status Funktionen entfernt (nur Symbole und deren Updates)
+  // Seite bei Wechsel online/offline im Hintergrund aktualisieren
+  window.addEventListener('online', () => {
+    ladeKunden();
+  });
+  window.addEventListener('offline', () => {
+    ladeKunden();
+  });
+
+  // --- Synchronisation: Offline-Änderungen bei Online-Status mit Supabase abgleichen ---
+  window.addEventListener('online', async () => {
+    await synchronisiereKundenMitSupabase();
+  });
+
+  async function synchronisiereKundenMitSupabase() {
+    try {
+      const cached = await idbGet('kundenCache', 'all') || [];
+      let geaendert = false;
+      // 1. Neue Kunden einfügen
+      for (let i = cached.length - 1; i >= 0; i--) {
+        const k = cached[i];
+        if (k.pendingInsert) {
+          const kCopy = { ...k };
+          delete kCopy.pendingInsert;
+          // Versuche Insert
+          const { error } = await supabase.from('kunden').insert([kCopy]);
+          if (!error) {
+            cached.splice(i, 1); // Aus Cache entfernen, da Supabase generiert neue ID
+            geaendert = true;
+          }
+        }
+      }
+      // 2. Updates synchronisieren
+      for (let k of cached) {
+        if (k.pendingUpdate) {
+          const kCopy = { ...k };
+          delete kCopy.pendingUpdate;
+          const { kundennummer, ...update } = kCopy;
+          const { error } = await supabase.from('kunden').update(update).eq('kundennummer', k.kundennummer);
+          if (!error) {
+            delete k.pendingUpdate;
+            geaendert = true;
+          }
+        }
+      }
+      // 3. Löschungen synchronisieren
+      for (let i = cached.length - 1; i >= 0; i--) {
+        const k = cached[i];
+        if (k.pendingDelete) {
+          const { error } = await supabase.from('kunden').delete().eq('kundennummer', k.kundennummer);
+          if (!error) {
+            cached.splice(i, 1);
+            geaendert = true;
+          }
+        }
+      }
+      // Cache aktualisieren, falls sich etwas geändert hat
+      if (geaendert) {
+        // Nach Sync: Frische Daten aus Supabase holen
+        const { data: neueKunden } = await supabase.from('kunden').select('*');
+        if (Array.isArray(neueKunden)) {
+          await idbSet('kundenCache', 'all', neueKunden);
+        } else {
+          await idbSet('kundenCache', 'all', cached);
+        }
+        ladeKunden();
+      }
+    } catch (err) {
+      console.error('Fehler bei der Synchronisation der Kunden:', err);
+    }
+  }
+  import { supabase } from './supabase.js';
+
+  // Modal für neuen Kunden anzeigen (jetzt korrekt im Script-Block)
+  function openAddKundeModal() {
+    document.getElementById('add-kunde-modal-body').innerHTML = `
+      <form id="add-kunde-form">
+        <div class="mb-3">
+          <label class="form-label">NameFB</label>
+          <input type="text" class="form-control" name="anzeigename" required />
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Vorname</label>
+            <input type="text" class="form-control" name="vorname" required />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Nachname</label>
+            <input type="text" class="form-control" name="nachname" required />
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Straße</label>
+            <input type="text" class="form-control" name="straße" />
+          </div>
+          <div class="col-md-3 mb-3">
+            <label class="form-label">Hausnummer</label>
+            <input type="text" class="form-control" name="hausnummer" />
+          </div>
+          <div class="col-md-3 mb-3">
+            <label class="form-label">PLZ</label>
+            <input type="text" class="form-control" name="postleitzahl" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Ort</label>
+            <input type="text" class="form-control" name="ort" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Adresszusatz</label>
+            <input type="text" class="form-control" name="adresszusatz" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label class="form-label">E-Mail</label>
+            <input type="email" class="form-control" name="email" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Abrechnungsmodus</label>
+            <input type="text" class="form-control" name="abrechnungsmodus" />
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Info</label>
+          <textarea class="form-control" name="info"></textarea>
+        </div>
+        <div class="d-flex justify-content-end gap-2">
+          <button type="button" class="btn btn-secondary" id="add-abbrechen-btn">Abbrechen</button>
+          <button type="submit" class="btn btn-success">Speichern</button>
+        </div>
+      </form>
+    `;
+    const modalEl = document.getElementById('addKundeModal');
+    const modal = new bootstrap.Modal(modalEl, { backdrop: 'static', keyboard: false });
+    modal.show();
+
+    document.getElementById('add-abbrechen-btn').onclick = function() {
+      const modalInst = bootstrap.Modal.getInstance(modalEl);
+      modalInst.hide();
+    };
+
+    document.getElementById('add-kunde-form').onsubmit = async function(e) {
+      e.preventDefault();
+      const form = e.target;
+      // Hilfsfunktion für Umlaute/ß → ASCII
+      function toNameFB(str) {
+        if (!str) return '';
+        return str
+          .replace(/ä/g, 'ae')
+          .replace(/ö/g, 'oe')
+          .replace(/ü/g, 'ue')
+          .replace(/Ä/g, 'Ae')
+          .replace(/Ö/g, 'Oe')
+          .replace(/Ü/g, 'Ue')
+          .replace(/ß/g, 'ss');
+      }
+      const anzeigename = form.anzeigename.value;
+      const namefb = toNameFB(anzeigename);
+      const neuerKunde = {
+        anzeigename: anzeigename,
+        namefb: namefb,
+        name: form.vorname.value,
+        nachname: form.nachname.value,
+        straße: form.straße.value,
+        hausnummer: form.hausnummer.value,
+        postleitzahl: form.postleitzahl.value,
+        ort: form.ort.value,
+        email: form.email.value,
+        info: form.info.value,
+        adresszusatz: form.adresszusatz.value,
+        abrechnungsmodus: form.abrechnungsmodus.value
+      };
+      if (navigator.onLine) {
+        const { error } = await supabase.from('kunden').insert([neuerKunde]);
+        if (error) {
+          form.insertAdjacentHTML('beforebegin', '<div class="alert alert-danger">Fehler beim Speichern.</div>');
+          return;
+        }
+        // Nach Online-Insert: Cache aktualisieren
+        const { data: neueKunden } = await supabase.from('kunden').select('*');
+        if (Array.isArray(neueKunden)) await idbSet('kundenCache', 'all', neueKunden);
+      } else {
+        // Offline: In IndexedDB speichern (pendingInsert)
+        const cached = await idbGet('kundenCache', 'all') || [];
+        neuerKunde.pendingInsert = true;
+        cached.push(neuerKunde);
+        await idbSet('kundenCache', 'all', cached);
+        form.insertAdjacentHTML('beforebegin', '<div class="alert alert-warning">Offline gespeichert. Kunde wird synchronisiert, sobald du wieder online bist.</div>');
+      }
+      const modalInst = bootstrap.Modal.getInstance(modalEl);
+      modalInst.hide();
+      ladeKunden();
+    };
+  }
+
+  // Button-Handler für "Neuen Kunden hinzufügen"
+  document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('add-kunde-btn');
+    if (btn) btn.addEventListener('click', openAddKundeModal);
+  });
+
+  // IndexedDB Hilfsfunktionen (wie in add_verkauf.js)
+  const idbProm = (storeName) => {
+      return new Promise((resolve, reject) => {
+      const open = indexedDB.open('verkaufAppDB', 7);
+          open.onupgradeneeded = () => {
+              const db = open.result;
+              if (!db.objectStoreNames.contains('kundenCache')) db.createObjectStore('kundenCache');
+          };
+          open.onsuccess = () => resolve(open.result);
+          open.onerror = () => reject(open.error);
+      });
+  };
+  async function idbGet(store, key) {
+      const db = await idbProm(store);
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(store, 'readonly');
+          const req = tx.objectStore(store).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+      });
+  }
+  async function idbSet(store, key, value) {
+      const db = await idbProm(store);
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(store, 'readwrite');
+          tx.objectStore(store).put(value, key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+      });
+  }
+
+  // Kundenliste laden und Tabelle füllen (offlinefähig)
+  async function ladeKunden() {
+    console.log('ladeKunden() wird ausgeführt');
+    try {
+      const suchInput = document.getElementById('kundensuche');
+      const vorschlaege = document.getElementById('vorschlaege');
+      let alleKunden = [];
+      let kunden = [];
+      let error = null;
+      // 1. Versuche online zu laden und Cache zu aktualisieren
+      if (navigator.onLine) {
+        try {
+          const { data: alle, error: errAlle } = await supabase.from('kunden').select('*').order('kundennummer');
+          console.log('Supabase-Daten:', alle, 'Fehler:', errAlle);
+          if (!errAlle && alle) {
+            alleKunden = alle.filter(k => !k.nicht_zahler);
+            await idbSet('kundenCache', 'all', alle); // Cache aktualisieren (alle, inkl. Nichtzahler)
+            kunden = alle;
+          } else {
+            error = errAlle;
+          }
+        } catch (e) { error = e; console.error('Fehler beim Supabase-Query:', e); }
+      }
+      // 2. Fallback: Offline oder Fehler → aus IndexedDB laden
+      if (!alleKunden.length) {
+        const cached = await idbGet('kundenCache', 'all');
+        console.log('IndexedDB-Cache:', cached);
+        if (Array.isArray(cached)) {
+          alleKunden = cached.filter(k => !k.nicht_zahler);
+          kunden = cached;
+        }
+      }
+
+    // Autovervollständigung für das Suchfeld (alle Kunden außer Nichtzahler)
+    suchInput.addEventListener('input', function() {
+      const val = suchInput.value.trim().toLowerCase();
+      vorschlaege.innerHTML = '';
+      if (!val) {
+        vorschlaege.style.display = 'none';
+        return;
+      }
+      // Suche in anzeigename, name, nachname, kundennummer
+      const matches = alleKunden.filter(k =>
+        (k.anzeigename && k.anzeigename.toLowerCase().includes(val)) ||
+        (k.name && k.name.toLowerCase().includes(val)) ||
+        (k.nachname && k.nachname.toLowerCase().includes(val)) ||
+        (k.kundennummer && String(k.kundennummer).toLowerCase().includes(val))
+      ).slice(0, 10);
+      if (matches.length === 0) {
+        vorschlaege.style.display = 'none';
+        return;
+      }
+      for (const k of matches) {
+        const li = document.createElement('li');
+        li.className = 'list-group-item list-group-item-action';
+        li.textContent = k.anzeigename || '';
+        li.setAttribute('data-kundennummer', k.kundennummer);
+        li.onclick = async function() {
+          suchInput.value = '';
+          vorschlaege.style.display = 'none';
+          await openEditKundeModal(k.kundennummer, true); // true = mit Löschen
+        };
+        vorschlaege.appendChild(li);
+      }
+      vorschlaege.style.display = 'block';
+    });
+
+    // Bei Klick außerhalb Vorschläge ausblenden
+    document.addEventListener('click', function(e) {
+      if (!suchInput.contains(e.target) && !vorschlaege.contains(e.target)) {
+        vorschlaege.style.display = 'none';
+      }
+    });
+
+      const tbody = document.getElementById('kunden-tbody');
+      tbody.innerHTML = '';
+      if (!kunden || !Array.isArray(kunden)) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-danger">Fehler beim Laden der Kunden (keine Datenstruktur). Prüfe Verbindung oder Cache.</td></tr>';
+        document.getElementById('gesamt-kunden').textContent = '0';
+        document.getElementById('bearbeiten-kunden').textContent = '0';
+        console.error('Kundenliste konnte nicht geladen werden:', kunden, error);
+        return;
+      }
+      if (kunden.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-warning">Keine Kunden vorhanden.</td></tr>';
+        document.getElementById('gesamt-kunden').textContent = '0';
+        document.getElementById('bearbeiten-kunden').textContent = '0';
+        console.warn('Kundenliste ist leer.');
+        return;
+      }
+      // Hilfsfunktion: prüft, ob ein Feld als "leer" gilt
+      function isEmpty(val) {
+        if (val === undefined || val === null) return true;
+        const s = String(val).trim().toLowerCase();
+        return s === '' || s === '-' || s === '0' || s === 'null' || s === 'empty';
+      }
+
+      // Gesamtanzahl: ALLE Kunden (inkl. Nichtzahler)
+      let alleKundenGesamt = Array.isArray(kunden) ? kunden.length : 0;
+      const gesamtKundenFeld = document.getElementById('gesamt-kunden');
+      if (gesamtKundenFeld) {
+        gesamtKundenFeld.textContent = alleKundenGesamt;
+      }
+      // Für Anzeige und Bearbeitung weiterhin nur Kunden ohne Nichtzahler
+      let kundenOhneNichtzahler = Array.isArray(kunden) ? kunden.filter(k => !k.nicht_zahler) : [];
+
+      // Zu bearbeitende Kunden: wie bisher, aber Nichtzahler ausschließen
+      let gefilterteKunden = kundenOhneNichtzahler.filter(k =>
+        isEmpty(k.name) || isEmpty(k.nachname) || isEmpty(k.straße) || isEmpty(k.hausnummer) || isEmpty(k.postleitzahl) || isEmpty(k.ort) || isEmpty(k.email)
+      );
+      let anzahlBearbeiten = gefilterteKunden.length;
+      document.getElementById('bearbeiten-kunden').textContent = anzahlBearbeiten;
+
+      // Wenn es zu bearbeitende Kunden gibt, zeige nur diese, sonst alle Kunden
+      const anzuzeigendeKunden = anzahlBearbeiten > 0 ? gefilterteKunden : kundenOhneNichtzahler;
+      console.log('Anzuzeigende Kunden:', anzuzeigendeKunden);
+      for (const k of anzuzeigendeKunden) {
+        tbody.innerHTML += `
+          <tr>
+            <td>${k.kundennummer || ''}</td>
+            <td>${k.anzeigename || ''}</td>
+            <td>${k.name || ''}</td>
+            <td>${k.nachname || ''}</td>
+            <td>
+              <button class="btn btn-sm btn-primary bearbeiten-btn" data-kundennummer="${k.kundennummer}"><i class="fas fa-edit"></i> Bearbeiten</button>
+            </td>
+          </tr>
+        `;
+      }
+
+      // Event-Handler für Bearbeiten-Buttons
+      document.querySelectorAll('.bearbeiten-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+          const kundennummer = this.getAttribute('data-kundennummer');
+          await openEditKundeModal(kundennummer);
+        });
+      });
+    } catch (fatalError) {
+      const tbody = document.getElementById('kunden-tbody');
+      tbody.innerHTML = '<tr><td colspan="5" class="text-danger">Schwerer Fehler beim Laden der Kunden. Siehe Konsole.</td></tr>';
+      document.getElementById('gesamt-kunden').textContent = '0';
+      document.getElementById('bearbeiten-kunden').textContent = '0';
+      console.error('Fataler Fehler in ladeKunden():', fatalError);
+    }
+  }
+
+
+  // Bearbeiten-Modal öffnen und Formular füllen (offlinefähig)
+  async function openEditKundeModal(kundennummer, mitLoeschen = false) {
+    let k = null;
+    let online = navigator.onLine;
+    if (online) {
+      try {
+        const { data: kunden, error } = await supabase.from('kunden').select('*').eq('kundennummer', kundennummer).limit(1);
+        if (!error && kunden && kunden.length > 0) {
+          k = kunden[0];
+        }
+      } catch {}
+    }
+    // Fallback: offline oder nicht gefunden → aus IndexedDB
+    if (!k) {
+      const cached = await idbGet('kundenCache', 'all');
+      if (Array.isArray(cached)) {
+        k = cached.find(x => String(x.kundennummer) === String(kundennummer));
+      }
+    }
+    if (!k) {
+      document.getElementById('edit-kunde-modal-body').innerHTML = '<div class="alert alert-danger">Kunde nicht gefunden (auch offline).</div>';
+      return;
+    }
+    document.getElementById('edit-kunde-modal-body').innerHTML = `
+      <form id="edit-kunde-form">
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Kundennummer</label>
+            <input type="text" class="form-control" value="${k.kundennummer || ''}" disabled />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Anzeigename</label>
+            <input type="text" class="form-control" name="anzeigename" value="${k.anzeigename || ''}" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Vorname</label>
+            <input type="text" class="form-control" name="vorname" value="${k.name || ''}" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Nachname</label>
+            <input type="text" class="form-control" name="nachname" value="${k.nachname || ''}" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Straße</label>
+            <input type="text" class="form-control" name="straße" value="${k.straße || ''}" />
+          </div>
+          <div class="col-md-3 mb-3">
+            <label class="form-label">Hausnummer</label>
+            <input type="text" class="form-control" name="hausnummer" value="${k.hausnummer || ''}" />
+          </div>
+          <div class="col-md-3 mb-3">
+            <label class="form-label">PLZ</label>
+            <input type="text" class="form-control" name="postleitzahl" value="${k.postleitzahl || ''}" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Ort</label>
+            <input type="text" class="form-control" name="ort" value="${k.ort || ''}" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Adresszusatz</label>
+            <input type="text" class="form-control" name="adresszusatz" value="${k.adresszusatz || ''}" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">E-Mail</label>
+            <input type="email" class="form-control" name="email" value="${k.email || ''}" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Abrechnungsmodus</label>
+            <input type="text" class="form-control" name="abrechnungsmodus" value="${k.abrechnungsmodus || ''}" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Info</label>
+            <textarea class="form-control" name="info">${k.info || ''}</textarea>
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Nichtzahler</label>
+            <select class="form-select" name="nicht_zahler">
+              <option value="false"${!k.nicht_zahler ? ' selected' : ''}>Nein</option>
+              <option value="true"${k.nicht_zahler ? ' selected' : ''}>Ja</option>
+            </select>
+          </div>
+        </div>
+        <div class="d-flex justify-content-end gap-2">
+          <button type="button" class="btn btn-secondary" id="abbrechen-btn">Abbrechen</button>
+          ${mitLoeschen ? '<button type="button" class="btn btn-danger" id="loeschen-btn">Löschen</button>' : ''}
+          <button type="submit" class="btn btn-success">Speichern</button>
+        </div>
+      </form>
+    `;
+    // Modal anzeigen, nur per Button schließbar
+    const modalEl = document.getElementById('editKundeModal');
+    const modal = new bootstrap.Modal(modalEl, { backdrop: 'static', keyboard: false });
+    modal.show();
+
+    // Formular-Submit
+    document.getElementById('edit-kunde-form').onsubmit = async function(e) {
+      e.preventDefault();
+      const form = e.target;
+      const update = {
+        anzeigename: form.anzeigename.value,
+        name: form.vorname.value,
+        nachname: form.nachname.value,
+        straße: form.straße.value,
+        hausnummer: form.hausnummer.value,
+        postleitzahl: form.postleitzahl.value,
+        ort: form.ort.value,
+        email: form.email.value,
+        info: form.info.value,
+        nicht_zahler: form.nicht_zahler.value === 'true',
+        adresszusatz: form.adresszusatz.value,
+        abrechnungsmodus: form.abrechnungsmodus.value
+      };
+      if (navigator.onLine) {
+        const { error } = await supabase.from('kunden').update(update).eq('kundennummer', kundennummer);
+        if (error) {
+          form.insertAdjacentHTML('beforebegin', '<div class="alert alert-danger">Fehler beim Speichern.</div>');
+          return;
+        }
+        // Nach Online-Update: Cache aktualisieren
+        const { data: neueKunden } = await supabase.from('kunden').select('*');
+        if (Array.isArray(neueKunden)) await idbSet('kundenCache', 'all', neueKunden);
+      } else {
+        // Offline: Update in IndexedDB speichern (als "pendingUpdate")
+        const cached = await idbGet('kundenCache', 'all') || [];
+        const idx = cached.findIndex(x => String(x.kundennummer) === String(kundennummer));
+        if (idx >= 0) {
+          cached[idx] = { ...cached[idx], ...update, pendingUpdate: true };
+          await idbSet('kundenCache', 'all', cached);
+        }
+        form.insertAdjacentHTML('beforebegin', '<div class="alert alert-warning">Offline gespeichert. Änderungen werden synchronisiert, sobald du wieder online bist.</div>');
+      }
+      const modalInst = bootstrap.Modal.getInstance(modalEl);
+      modalInst.hide();
+      ladeKunden();
+    };
+    // Abbrechen-Button schließt Modal
+    document.getElementById('abbrechen-btn').onclick = function() {
+      const modalInst = bootstrap.Modal.getInstance(modalEl);
+      modalInst.hide();
+    };
+    // Löschen-Button (falls vorhanden)
+    if (mitLoeschen && document.getElementById('loeschen-btn')) {
+      document.getElementById('loeschen-btn').onclick = async function() {
+        if (confirm('Kunde wirklich löschen?')) {
+          if (navigator.onLine) {
+            await supabase.from('kunden').delete().eq('kundennummer', kundennummer);
+            // Nach Online-Löschen: Cache aktualisieren
+            const { data: neueKunden } = await supabase.from('kunden').select('*');
+            if (Array.isArray(neueKunden)) await idbSet('kundenCache', 'all', neueKunden);
+          } else {
+            // Offline: Markiere als pendingDelete
+            const cached = await idbGet('kundenCache', 'all') || [];
+            const idx = cached.findIndex(x => String(x.kundennummer) === String(kundennummer));
+            if (idx >= 0) {
+              cached[idx].pendingDelete = true;
+              await idbSet('kundenCache', 'all', cached);
+            }
+            alert('Kunde offline zum Löschen markiert. Wird entfernt, sobald du wieder online bist.');
+          }
+          const modalInst = bootstrap.Modal.getInstance(modalEl);
+          modalInst.hide();
+          ladeKunden();
+        }
+      };
+    }
+  }
+
+  // Initial laden
+  ladeKunden();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

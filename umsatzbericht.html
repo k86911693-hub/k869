@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Umsatzübersicht</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.5/dist/umd/supabase.min.js"></script>
+  <style>
+    body {
+      font-family: 'Arial', sans-serif;
+      background-color: #3a1d45;
+      color: #e9d5f5;
+      margin: 0;
+      padding: 0;
+    }
+    .navbar {
+      background-color: #6a317c;
+      padding: 1rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+    }
+    .navbar a {
+      color: #e9d5f5 !important;
+      text-decoration: none;
+      font-weight: bold;
+      background: #8e44ad;
+      border-radius: 6px;
+      padding: 0.5em 1.2em;
+      margin-right: 1em;
+      transition: background 0.2s;
+      border: none;
+      box-shadow: 0 2px 8px rgba(44,62,80,0.07);
+    }
+    .navbar a:hover {
+      background: #6a317c;
+      color: #fff !important;
+    }
+    h1, h2 {
+      color: #e9d5f5;
+    }
+    .box {
+      background: #5a2c66;
+      border: 1px solid #8e44ad;
+      padding: 1rem 1.5rem;
+      margin-bottom: 2rem;
+      border-radius: 1rem;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+    }
+    .summary div {
+      font-size: 1.1rem;
+      margin-bottom: 0.4rem;
+      color: #e9d5f5;
+    }
+    select {
+      padding: 0.5rem;
+      font-size: 1rem;
+      margin-bottom: 1rem;
+      background-color: #5a2c66;
+      border: 1px solid #8e44ad;
+      color: #e9d5f5;
+      border-radius: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+      background: #5a2c66;
+      color: #e9d5f5;
+      border-radius: 1rem;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(44,62,80,0.04);
+      font-size: 1em;
+    }
+    th, td {
+      border-bottom: 1px solid #8e44ad;
+      padding: 0.6em 0.8em;
+      text-align: left;
+      font-size: 1em;
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    th {
+      background: #6a317c;
+      color: #e9d5f5;
+      font-weight: 600;
+      font-size: 1em;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    tr:nth-child(even) td {
+      background: #4a2455;
+    }
+    tr:hover td {
+      background: #8e44ad;
+      color: #fff;
+    }
+    footer {
+      background-color: #6a317c;
+      color: #e9d5f5;
+      text-align: center;
+      padding: 15px 0;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <a href="rechnung.html">Zurück</a>
+    <span style="font-size:1.3em; color:#e9d5f5; font-weight:bold;">Umsatzübersicht</span>
+  </nav>
+
+  <div class="container" style="max-width:900px; margin:auto;">
+    <div class="box summary">
+      <div>
+        <strong>Jahr:</strong>
+        <select id="jahrSelect"></select>
+      </div>
+    </div>
+    <div class="box">
+      <h2>Umsätze pro Monat</h2>
+      <table id="umsatzTable">
+        <thead>
+          <tr>
+            <th>Monat</th>
+            <th>Gesamtverkauf (€)</th>
+            <th>Bezahlte Ware (€)</th>
+            <th>Versandkosten (€)</th>
+            <th>Gesamteinnahmen (€)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    &copy; 2025 Verkaufsverwaltung. Alle Rechte vorbehalten.
+  </footer>
+
+  <script type="module">
+    import { supabase } from './supabase.js';
+
+    const jahrSelect = document.getElementById("jahrSelect");
+    const umsatzTable = document.getElementById("umsatzTable").querySelector("tbody");
+
+    // Dropdown mit Jahren füllen (z.B. 2020 bis aktuelles Jahr)
+    const aktuellesJahr = new Date().getFullYear();
+    for (let j = aktuellesJahr; j >= 2020; j--) {
+      const opt = document.createElement("option");
+      opt.value = j;
+      opt.textContent = j;
+      jahrSelect.appendChild(opt);
+    }
+
+    jahrSelect.value = aktuellesJahr;
+
+    function getMonatsname(monatIndex) {
+      const date = new Date(2000, monatIndex, 1);
+      return date.toLocaleString("de-DE", { month: "long" });
+    }
+
+    async function ladeJahresUmsatz(jahr) {
+      umsatzTable.innerHTML = "";
+
+      // Supabase RPC für gesamtverkauf pro Monat
+      const { data: gesamtverkaufMonat, error: rpcError } = await supabase.rpc('gesamtverkauf_pro_monat', { jahr_in: jahr });
+      if (rpcError) {
+        console.error('Fehler bei gesamtverkauf_pro_monat:', rpcError);
+        return;
+      }
+
+      // Supabase RPC für bezahlte Ware pro Monat
+      const { data: bezahlteWareMonat, error: bezahltError } = await supabase.rpc('bezahlte_ware_pro_monat', { jahr_in: jahr });
+      if (bezahltError) {
+        console.error('Fehler bei bezahlte_ware_pro_monat:', bezahltError);
+        return;
+      }
+
+      // Supabase RPC für Versandkosten pro Monat
+      const { data: versandkostenMonat, error: versandError } = await supabase.rpc('versandkosten_pro_monat', { jahr_in: jahr });
+      if (versandError) {
+        console.error('Fehler bei versandkosten_pro_monat:', versandError);
+        return;
+      }
+
+      const heute = new Date();
+      const maxMonat = (jahr == aktuellesJahr) ? heute.getMonth() + 1 : 12;
+      for (let monatNum = 1; monatNum <= maxMonat; monatNum++) {
+        // Storno
+        const mStr = monatNum < 10 ? `0${monatNum}` : `${monatNum}`;
+        const start = `${jahr}-${mStr}-01`;
+        const lastDay = new Date(jahr, monatNum, 0).getDate();
+        const ende = `${jahr}-${mStr}-${lastDay}`;
+        const stornoRes = await supabase.from("storno").select("preis").gte("datum", start).lte("datum", ende);
+        const storno = stornoRes.data || [];
+        const stornoSumme = storno.reduce((s, r) => s + (parseFloat(r.preis) || 0), 0);
+
+        // Versandkosten
+        let versandSumme = 0;
+        if (versandkostenMonat && Array.isArray(versandkostenMonat)) {
+          const versandObj = versandkostenMonat.find(e => e.monat === monatNum);
+          versandSumme = versandObj && versandObj.versand_summe != null ? parseFloat(versandObj.versand_summe) : 0;
+        }
+
+        // Gesamtverkauf
+        const gesamtVerkaufObj = gesamtverkaufMonat.find(e => e.monat === monatNum);
+        const gesamtVerkauf = gesamtVerkaufObj ? parseFloat(gesamtVerkaufObj.gesamtverkauf) : 0;
+
+        // Bezahlte Ware
+        let bezahltSumme = 0;
+        if (bezahlteWareMonat && Array.isArray(bezahlteWareMonat)) {
+          const bezahltObj = bezahlteWareMonat.find(e => e.monat === monatNum);
+          bezahltSumme = bezahltObj && bezahltObj.bezahlt_summe != null ? parseFloat(bezahltObj.bezahlt_summe) : 0;
+        }
+
+        const gesamtNetto = bezahltSumme + versandSumme - stornoSumme;
+
+        // Zeile einfügen
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${getMonatsname(monatNum - 1)} ${jahr}</td>
+          <td>${gesamtVerkauf.toFixed(2)} €</td>
+          <td>${bezahltSumme.toFixed(2)} €</td>
+          <td>${versandSumme.toFixed(2)} €</td>
+          <td>${gesamtNetto.toFixed(2)} €</td>
+        `;
+        umsatzTable.appendChild(tr);
+      }
+    }
+
+    // Event-Handler für Jahr-Auswahl
+    jahrSelect.addEventListener("change", () => {
+      ladeJahresUmsatz(jahrSelect.value);
+    });
+
+    // Initial laden
+    ladeJahresUmsatz(aktuellesJahr);
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verkauf bearbeiten</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #3a1d45;
+            color: #e9d5f5;
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+        .navbar {
+            background-color: #6a317c;
+        }
+        .navbar a {
+            color: #e9d5f5 !important;
+        }
+        .navbar a:hover {
+            color: #cda6e0 !important;
+        }
+        .btn-primary {
+            background-color: #8e44ad;
+            border: none;
+        }
+        .btn-primary:hover {
+            background-color: #6a317c;
+        }
+        .btn-success {
+            background-color: #28a745;
+            border: none;
+        }
+        .btn-success:hover {
+            background-color: #218838;
+        }
+        .form-container {
+            background-color: #5a2c66;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            border: 2px solid #8e44ad;
+        }
+        footer {
+            background-color: #6a317c;
+            color: #e9d5f5;
+            text-align: center;
+            padding: 15px 0;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#"><i class="fas fa-chart-line"></i> Verkaufsverwaltung</a>
+        </div>
+    </nav>
+
+    <!-- Hauptinhalt -->
+    <div class="container my-4">
+        <h1 class="text-center">Verkauf bearbeiten</h1>
+        <div class="form-container">
+            <form id="edit-verkauf-form">
+                <!-- Kunde -->
+                <div class="mb-3">
+                    <label for="namefb" class="form-label">Kunde</label>
+                    <input type="text" class="form-control" id="namefb" name="namefb" required>
+                </div>
+
+                <!-- Artikel -->
+                <div class="mb-3">
+                    <label for="artikel" class="form-label">Artikel</label>
+                    <input type="text" class="form-control" id="artikel" name="artikel" required>
+                </div>
+
+                <!-- Preis -->
+                <div class="mb-3">
+                    <label for="preis" class="form-label">Preis (€)</label>
+                    <input type="number" class="form-control" id="preis" name="preis" step="0.01" required>
+                </div>
+
+                <!-- Datum -->
+                <div class="mb-3">
+                    <label for="datum" class="form-label">Datum</label>
+                    <input type="date" class="form-control" id="datum" name="datum" required>
+                </div>
+
+                <!-- Preis Kommission -->
+                <div class="mb-3">
+                    <label for="preis_kommission" class="form-label">Preis Kommission (€)</label>
+                    <input type="number" class="form-control" id="preis_kommission" name="preis_kommission" step="0.01">
+                </div>
+
+                <!-- Kommissionsnummer -->
+                <div class="mb-3">
+                    <label for="kommissionsnummer" class="form-label">Kommissionsnummer</label>
+                    <input type="text" class="form-control" id="kommissionsnummer" name="kommissionsnummer">
+                </div>
+
+                <!-- Buttons -->
+                <div class="d-flex justify-content-end">
+                    <button type="button" class="btn btn-success" id="save">Speichern</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <footer>
+        <p>&copy; 2025 Verkaufsverwaltung. Alle Rechte vorbehalten.</p>
+    </footer>
+
+    <script src="edit_verkauf.js" type="module"></script>
+</body>
+</html>

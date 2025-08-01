@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tagesübersicht</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet"/>
+    <style>
+        body {
+            background-color: #3a1d45;
+            color: #e9d5f5;
+            font-family: 'Arial', sans-serif;
+        }
+        .navbar {
+            background-color: #6a317c;
+        }
+        .navbar a {
+            color: #e9d5f5 !important;
+        }
+        .navbar a:hover {
+            color: #cda6e0 !important;
+        }
+        .btn-primary {
+            background-color: #8e44ad;
+            border: none;
+        }
+        .btn-primary:hover {
+            background-color: #6a317c;
+        }
+        footer {
+            background-color: #6a317c;
+            color: #e9d5f5;
+            text-align: center;
+            padding: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <span class="navbar-brand"><i class="fas fa-calendar-alt"></i> Tagesübersicht</span>
+            <div class="ms-auto d-flex align-items-center">
+                <a href="verkauf.html" class="btn btn-outline-light me-2">Verkaufsverwaltung</a>
+            
+            </div>
+        </div>
+    </nav>
+
+
+
+    <div class="container mt-5">
+
+        <div class="text-center mb-4">
+            <h1>Tagesübersicht</h1>
+            <p>Wählen Sie ein Datum, um die Verkäufe anzuzeigen:</p>
+            <input type="date" id="datum" class="form-control w-50 mx-auto">
+
+
+        </div>
+
+        <div id="verkaufs-liste" class="mt-5">
+            <!-- Verkäufe werden hier dynamisch eingefügt -->
+        </div>
+
+        <div id="kommissions-liste" class="mt-5">
+            <!-- Verkäufe mit Kommissionsnummer werden hier dynamisch eingefügt -->
+        </div>
+    </div>
+
+    <footer class="mt-auto">
+        <div class="container">
+            <p>&copy; 2025 Zwerg&Muppi. Alle Rechte vorbehalten.</p>
+        </div>
+    </footer>
+
+    <script type="module">
+
+
+// IndexedDB Hilfsfunktionen für stuebchen_verkauf
+const idbProm = (storeName) => {
+    return new Promise((resolve, reject) => {
+        // Ermittle die aktuelle Version der DB
+        let existierendeVersion = 1;
+        const checkReq = indexedDB.open('verkaufAppDB');
+        let checked = false;
+        checkReq.onsuccess = () => {
+            if (!checked) {
+                checked = true;
+                existierendeVersion = checkReq.result.version;
+                checkReq.result.close();
+                openMitVersion(existierendeVersion);
+            }
+        };
+        checkReq.onupgradeneeded = (e) => {
+            // Falls DB noch nicht existiert, wird sie hier erstellt
+            existierendeVersion = e.newVersion;
+            checkReq.result.close();
+            openMitVersion(existierendeVersion);
+        };
+        checkReq.onerror = () => {
+            reject(checkReq.error);
+        };
+        function openMitVersion(version) {
+            const open = indexedDB.open('verkaufAppDB', version < 4 ? 4 : version);
+            open.onupgradeneeded = () => {
+                const db = open.result;
+                if (!db.objectStoreNames.contains('stuebchenVerkaufCache')) db.createObjectStore('stuebchenVerkaufCache');
+            };
+            open.onsuccess = () => {
+                const db = open.result;
+                if (!db.objectStoreNames.contains('stuebchenVerkaufCache')) {
+                    // Upgrade erzwingen
+                    const nextVersion = db.version + 1;
+                    db.close();
+                    const req2 = indexedDB.open('verkaufAppDB', nextVersion);
+                    req2.onupgradeneeded = () => {
+                        const db2 = req2.result;
+                        if (!db2.objectStoreNames.contains('stuebchenVerkaufCache')) db2.createObjectStore('stuebchenVerkaufCache');
+                    };
+                    req2.onsuccess = () => resolve(req2.result);
+                    req2.onerror = () => reject(req2.error);
+                    return;
+                }
+                resolve(db);
+            };
+            open.onerror = () => reject(open.error);
+        }
+    });
+};
+async function idbGet(store, key) {
+    const db = await idbProm(store);
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readonly');
+        const req = tx.objectStore(store).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+async function idbSet(store, key, value) {
+    const db = await idbProm(store);
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(value, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+const supabaseUrl = 'https://mibyeyujimmgucfgashg.supabase.co';
+const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pYnlleXVqaW1tZ3VjZmdhc2hnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NTU2NzU2MiwiZXhwIjoyMDYxMTQzNTYyfQ.g0cUyzQcmuZ9lLjRnag5wawi0qp_Y9KoZMHSC2864YY';
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+// Funktion, um Verkäufe eines bestimmten Datums zu laden (inkl. Stübchen-Verkäufe)
+async function ladeVerkaeufe(datum) {
+    let data = [];
+    let stuebchenVerkaeufe = [];
+    if (navigator.onLine) {
+        // Verkäufe aus "verkauf"
+        const { data: verkaufData, error: verkaufError } = await supabase
+            .from('verkauf')
+            .select('namefb, artikel, preis, menge, kommissionsnummer, preis_kommission, erstellt_von')
+            .eq('datum', datum);
+        if (verkaufError) {
+            console.error('Fehler beim Laden der Verkäufe:', verkaufError);
+            alert('Fehler beim Laden der Verkäufe. Bitte versuchen Sie es erneut.');
+            return;
+        }
+        if (verkaufData) data = data.concat(verkaufData);
+        // Anzeigenamen wie gehabt holen
+        if (data && data.length > 0) {
+            const namefbListe = [...new Set(data.map(v => v.namefb))];
+            const { data: kunden, error: kundenError } = await supabase
+                .from('kunden')
+                .select('namefb, anzeigename')
+                .in('namefb', namefbListe);
+            const anzeigenamenMap = {};
+            if (kunden) {
+                kunden.forEach(k => {
+                    anzeigenamenMap[k.namefb] = k.anzeigename || k.namefb;
+                });
+            }
+            data.forEach(v => {
+                v.anzeigename = anzeigenamenMap[v.namefb] || v.namefb;
+            });
+        }
+        // Stübchen-Verkäufe separat laden
+        const { data: stuebchenData, error: stuebchenError } = await supabase
+            .from('stuebchen_verkauf')
+            .select('id, datum, preis, artikel, menge')
+            .eq('datum', datum);
+        if (stuebchenError) {
+            console.error('Fehler beim Laden der Stübchen-Verkäufe:', stuebchenError);
+            alert('Fehler beim Laden der Stübchen-Verkäufe. Bitte versuchen Sie es erneut.');
+        } else if (stuebchenData) {
+            stuebchenVerkaeufe = stuebchenData;
+            // In IndexedDB speichern (Key: all)
+            await idbSet('stuebchenVerkaufCache', 'all', stuebchenData);
+        }
+    } else {
+        // Offline: Verkäufe aus localStorage
+        try {
+            let verkaufData = [];
+            const verkaufLS = localStorage.getItem('offline_verkaeufe');
+            if (verkaufLS) {
+                const arr = JSON.parse(verkaufLS);
+                verkaufData = Array.isArray(arr) ? arr.filter(v => v.datum === datum) : [];
+            }
+            data = Array.isArray(verkaufData) ? verkaufData.map(v => ({ ...v, anzeigename: v.anzeigename || v.namefb })) : [];
+            // Stübchen-Verkäufe aus IndexedDB
+            const cached = await idbGet('stuebchenVerkaufCache', 'all');
+            if (Array.isArray(cached)) {
+                stuebchenVerkaeufe = cached.filter(v => v.datum === datum);
+            } else {
+                stuebchenVerkaeufe = [];
+            }
+        } catch (e) {
+            data = [];
+            stuebchenVerkaeufe = [];
+        }
+    }
+    // Kommissionsware: Kommissionsnummer "Stübchen" ignorieren
+    const gefilterteVerkaeufe = data.filter(v => v.kommissionsnummer !== 'Stübchen');
+    // Prüfe, ob offline und keine Daten vorhanden
+    if (!navigator.onLine && gefilterteVerkaeufe.length === 0 && (!stuebchenVerkaeufe || stuebchenVerkaeufe.length === 0)) {
+        const verkaufsListe = document.getElementById('verkaufs-liste');
+        verkaufsListe.innerHTML = `<div class="alert alert-warning mt-4">Keine Verkäufe für dieses Datum im Offline-Modus gespeichert.</div>`;
+        return;
+    }
+    zeigeVerkaeufe(gefilterteVerkaeufe, stuebchenVerkaeufe);
+    window.letzteVerkaeufe = gefilterteVerkaeufe;
+    window.letzteStuebchenVerkaeufe = stuebchenVerkaeufe;
+}
+
+// Funktion, um Verkäufe anzuzeigen (Stübchen-Verkäufe immer separat)
+function zeigeVerkaeufe(verkaeufe, stuebchenVerkaeufe = []) {
+    const verkaufsListe = document.getElementById('verkaufs-liste');
+
+    // Gesamtsumme des Tages berechnen (inkl. Stübchen)
+    let tagesumsatz = 0;
+    verkaeufe.forEach(verkauf => {
+        tagesumsatz += parseFloat(verkauf.preis) || 0;
+    });
+    let stuebchenUmsatz = 0;
+    if (stuebchenVerkaeufe && stuebchenVerkaeufe.length > 0) {
+        stuebchenVerkaeufe.forEach(v => {
+            stuebchenUmsatz += parseFloat(v.preis) || 0;
+        });
+    }
+    let gesamtUmsatz = tagesumsatz + stuebchenUmsatz;
+
+    // Gesamtsumme oben anzeigen
+    verkaufsListe.innerHTML = `<h2>Gesamtsumme des Tages: ${gesamtUmsatz.toFixed(2)} €</h2>
+<p>Anzahl Artikel (Verkäufe): ${verkaeufe.length + (stuebchenVerkaeufe ? stuebchenVerkaeufe.length : 0)}</p>
+<h3>Verkäufe des Tages</h3>`;
+
+    if (verkaeufe.length === 0 && (!stuebchenVerkaeufe || stuebchenVerkaeufe.length === 0)) {
+        verkaufsListe.innerHTML += '<p>Keine Verkäufe gefunden.</p>';
+        return;
+    }
+
+    // Verkäufe nach Anzeigename gruppieren
+    const kundenGruppen = verkaeufe.reduce((gruppen, verkauf) => {
+        const key = verkauf.anzeigename || verkauf.namefb;
+        if (!gruppen[key]) {
+            gruppen[key] = [];
+        }
+        gruppen[key].push(verkauf);
+        return gruppen;
+    }, {});
+
+    // Kunden alphabetisch sortieren
+    const sortierteKunden = Object.keys(kundenGruppen).sort((a, b) => a.localeCompare(b, 'de'));
+
+    // Verkäufe pro Kunde anzeigen
+    for (const kunde of sortierteKunden) {
+        const verkaufsArray = kundenGruppen[kunde];
+        let kundensumme = 0;
+        verkaufsArray.forEach(verkauf => {
+            kundensumme += parseFloat(verkauf.preis) || 0;
+        });
+        const kundeDiv = document.createElement('div');
+        kundeDiv.classList.add('mb-4');
+        const kundeTitel = document.createElement('h3');
+        kundeTitel.textContent = `Kunde: ${kunde} – Summe: ${kundensumme.toFixed(2)} €`;
+        kundeDiv.appendChild(kundeTitel);
+        const tabelle = document.createElement('table');
+        tabelle.classList.add('table', 'table-striped', 'table-hover');
+        tabelle.innerHTML = `
+            <thead>
+                <tr>
+                    <th>Artikel</th>
+                    <th>Menge</th>
+                    <th>Preis</th>
+                    <th>Erstellt von</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${verkaufsArray.map(verkauf => `
+                    <tr>
+                        <td>${verkauf.artikel}</td>
+                        <td>${verkauf.menge !== undefined ? verkauf.menge : 1}</td>
+                        <td>${parseFloat(verkauf.preis).toFixed(2)} €</td>
+                        <td>${verkauf.erstellt_von || ''}</td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        `;
+        kundeDiv.appendChild(tabelle);
+        verkaufsListe.appendChild(kundeDiv);
+    }
+
+    // --- Kommissionsware-Auflistung ---
+    // Kommissionsnummer "Stübchen" ignorieren
+    const kommissionsVerkaeufe = verkaeufe.filter(v => v.kommissionsnummer && v.kommissionsnummer !== '-' && v.kommissionsnummer !== 'Stübchen');
+    if (kommissionsVerkaeufe.length > 0) {
+        const kommissionsGruppen = kommissionsVerkaeufe.reduce((gruppen, verkauf) => {
+            if (!gruppen[verkauf.kommissionsnummer]) {
+                gruppen[verkauf.kommissionsnummer] = [];
+            }
+            gruppen[verkauf.kommissionsnummer].push(verkauf);
+            return gruppen;
+        }, {});
+        const sortierteKommissionsnummern = Object.keys(kommissionsGruppen).sort((a, b) => a.localeCompare(b, 'de'));
+        let gesamtKommission = 0;
+        kommissionsVerkaeufe.forEach(verkauf => {
+            let preis = parseFloat(verkauf.preis);
+            if (verkauf.preis_kommission && Number(verkauf.preis_kommission) > 0) {
+                preis = parseFloat(verkauf.preis_kommission);
+            }
+            gesamtKommission += preis || 0;
+        });
+        const kommissionsDiv = document.createElement('div');
+        kommissionsDiv.innerHTML = `
+            <h2>Verkaufte Kommissionsware</h2>
+            <h3>Gesamtsumme Kommissionsware: ${gesamtKommission.toFixed(2)} €</h3>
+            <p>Anzahl Artikel (Kommissionsware): ${kommissionsVerkaeufe.length}</p>
+        `;
+        for (const nummer of sortierteKommissionsnummern) {
+            const array = kommissionsGruppen[nummer];
+            let summe = 0;
+            array.forEach(verkauf => {
+                let preis = parseFloat(verkauf.preis);
+                if (verkauf.preis_kommission && Number(verkauf.preis_kommission) > 0) {
+                    preis = parseFloat(verkauf.preis_kommission);
+                }
+                summe += preis || 0;
+            });
+            const nummerDiv = document.createElement('div');
+            nummerDiv.classList.add('mb-4');
+            const nummerTitel = document.createElement('h4');
+            nummerTitel.textContent = `Kommissionsnummer: ${nummer} – Summe: ${summe.toFixed(2)} €`;
+            nummerDiv.appendChild(nummerTitel);
+            const tabelle = document.createElement('table');
+            tabelle.classList.add('table', 'table-striped', 'table-hover');
+            tabelle.innerHTML = `
+                <thead>
+                    <tr>
+                        <th>Artikel</th>
+                        <th>Menge</th>
+                        <th>Käufer (NameFB)</th>
+                        <th>Preis</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${array.map(verkauf => {
+                        let preis = parseFloat(verkauf.preis);
+                        if (verkauf.preis_kommission && Number(verkauf.preis_kommission) > 0) {
+                            preis = parseFloat(verkauf.preis_kommission);
+                        }
+                        return `
+                            <tr>
+                                <td>${verkauf.artikel}</td>
+                                <td>${verkauf.menge !== undefined ? verkauf.menge : 1}</td>
+                                <td>${verkauf.anzeigename || verkauf.namefb}</td>
+                                <td>${preis.toFixed(2)} €</td>
+                            </tr>
+                        `;
+                    }).join('')}
+                </tbody>
+            `;
+            nummerDiv.appendChild(tabelle);
+            kommissionsDiv.appendChild(nummerDiv);
+        }
+        verkaufsListe.appendChild(kommissionsDiv);
+    }
+
+    // --- Stübchen-Verkäufe ---
+    if (stuebchenVerkaeufe && stuebchenVerkaeufe.length > 0) {
+        let stuebchenSumme = 0;
+        stuebchenVerkaeufe.forEach(v => { stuebchenSumme += parseFloat(v.preis) || 0; });
+        const stuebchenDiv = document.createElement('div');
+        stuebchenDiv.innerHTML = `
+            <h2>Stübchen-Verkäufe</h2>
+            <h3>Gesamtsumme Stübchen: ${stuebchenSumme.toFixed(2)} €</h3>
+            <p>Anzahl Artikel (Stübchen): ${stuebchenVerkaeufe.length}</p>
+            <table class="table table-striped table-hover">
+                <thead>
+                    <tr>
+                        <th>Artikel</th>
+                        <th>Menge</th>
+                        <th>Preis</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${stuebchenVerkaeufe.map(v => `
+                        <tr>
+                            <td>${v.artikel}</td>
+                            <td>${v.menge !== undefined ? v.menge : 1}</td>
+                            <td>${parseFloat(v.preis).toFixed(2)} €</td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+        verkaufsListe.appendChild(stuebchenDiv);
+    }
+}
+
+
+
+
+
+document.getElementById('datum').addEventListener('input', () => {
+    const datum = document.getElementById('datum').value;
+    if (!datum) return;
+    // Übersicht und Umsatz immer laden, egal ob online oder offline
+    ladeVerkaeufe(datum);
+    ladeTagesumsatz(datum);
+    // Online/Offline-Indikator nach Datumsauswahl aktualisieren
+    updateOnlineStatus();
+});
+
+
+// Funktion zum Laden des Tagesumsatzes (online/offline)
+async function ladeTagesumsatz(datum) {
+    // Die Anzeige wurde entfernt, aber die Funktion bleibt für Kompatibilität
+    let summe = 0;
+    if (navigator.onLine) {
+        try {
+            const { data, error } = await supabase
+                .from('verkauf')
+                .select('preis')
+                .eq('datum', datum);
+            if (!error && data) {
+                summe = data.reduce((acc, v) => acc + (parseFloat(v.preis) || 0), 0);
+            }
+            // Stübchen-Verkäufe addieren
+            const { data: stuebchen, error: stuebchenError } = await supabase
+                .from('stuebchen_verkauf')
+                .select('preis')
+                .eq('datum', datum);
+            if (!stuebchenError && stuebchen) {
+                summe += stuebchen.reduce((acc, v) => acc + (parseFloat(v.preis) || 0), 0);
+            }
+        } catch (e) {}
+    } else {
+        // Offline: Verkäufe aus localStorage lesen
+        try {
+            // Verkäufe
+            let verkaufData = [];
+            const verkaufLS = localStorage.getItem('offline_verkaeufe');
+            if (verkaufLS) {
+                const arr = JSON.parse(verkaufLS);
+                verkaufData = arr.filter(v => v.datum === datum);
+            }
+            summe = verkaufData.reduce((acc, v) => acc + (parseFloat(v.preis) || 0), 0);
+            // Stübchen-Verkäufe
+            let stuebchenData = [];
+            const stuebchenLS = localStorage.getItem('offline_stuebchen_verkaeufe');
+            if (stuebchenLS) {
+                const arr = JSON.parse(stuebchenLS);
+                stuebchenData = arr.filter(v => v.datum === datum);
+            }
+            summe += stuebchenData.reduce((acc, v) => acc + (parseFloat(v.preis) || 0), 0);
+        } catch (e) {}
+    }
+    // Die Anzeige wurde entfernt, daher kein Update im DOM
+}
+// Online/Offline-Indikator aktualisieren
+
+
+
+
+// Beim Laden der Seite: aktuelles Datum setzen und Übersicht laden
+document.addEventListener('DOMContentLoaded', () => {
+    const heute = new Date();
+    const yyyy = heute.getFullYear();
+    const mm = String(heute.getMonth() + 1).padStart(2, '0');
+    const dd = String(heute.getDate()).padStart(2, '0');
+    const heuteStr = `${yyyy}-${mm}-${dd}`;
+    document.getElementById('datum').value = heuteStr;
+    ladeVerkaeufe(heuteStr);
+    ladeTagesumsatz(heuteStr);
+});
+</script>
+
+</body>
+</html>

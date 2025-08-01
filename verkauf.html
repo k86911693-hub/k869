@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verkaufsverwaltung</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet"/>
+    <style>
+        body {
+            background-color: #3a1d45;
+            color: #e9d5f5;
+            font-family: 'Arial', sans-serif;
+            animation: fadeIn 1s;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .navbar {
+            background-color: #6a317c;
+        }
+        .navbar a {
+            color: #e9d5f5 !important;
+        }
+        .navbar a:hover {
+            color: #cda6e0 !important;
+        }
+        .card {
+            background-color: #5a2c66;
+            border: 2px solid #8e44ad;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+        .card-header {
+            background-color: #8e44ad;
+            color: white;
+        }
+        .table th {
+            background-color: #8e44ad;
+            color: white;
+        }
+        .table-hover tbody tr:hover {
+            background-color: #6a317c;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <span class="navbar-brand">
+                <img src="logo/logo.png" alt="Logo" style="height: 40px; margin-right: 10px; vertical-align: middle;">
+                Verkaufsverwaltung
+            </span>
+            <div class="ms-auto d-flex align-items-center">
+                <a href="index.html" class="btn btn-outline-light me-2">Home</a>
+                <a href="tages_uebersicht.html" class="btn btn-outline-light me-2">Tagesübersicht</a>
+                <a href="monats_uebersicht.html" class="btn btn-outline-light me-2">Monatsübersicht</a>
+                <a href="suche_verkauf.html" class="btn btn-outline-light me-2">Suche Verkauf</a>
+                <a href="artikel_suche.html" class="btn btn-outline-light me-2">Artikelsuche</a>
+                <!-- <a href="verkaufsstatistik.html" class="btn btn-outline-light me-2">Statistiken</a> -->
+                <a href="nicht_zahler.html" class="btn btn-warning">Nichtzahler</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <div class="text-center mb-4">
+            <h1>Verkäufe</h1>
+            <a href="add_verkauf.html" class="btn btn-primary">Neuer Verkauf</a>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-striped table-hover">
+                <thead>
+                    <tr>
+                        <th>Datum</th>
+                        <th>NameFB</th>
+                        <th>Artikel</th>
+                        <th>Preis</th>
+                        <th>Kommissionsnummer</th>
+                        <th>Preis Kommission</th>
+                    </tr>
+                </thead>
+                <tbody id="verkauf-tabelle">
+                    <!-- Dynamische Inhalte werden hier eingefügt -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <footer class="mt-auto">
+        <div class="container">
+            <p>&copy; 2025 Zwerg&Muppi. Alle Rechte vorbehalten.</p>
+        </div>
+    </footer>
+
+    <script type="module">
+import { supabase } from './supabase.js';
+
+    // IndexedDB Hilfsfunktionen
+    const idbProm = (storeName) => {
+        return new Promise((resolve, reject) => {
+            // Ermittle aktuelle Version
+            let dbVersion = 2;
+            const detectReq = indexedDB.open('verkaufAppDB');
+            detectReq.onsuccess = () => {
+                dbVersion = detectReq.result.version;
+                detectReq.result.close();
+                openWithVersion();
+            };
+            detectReq.onupgradeneeded = () => {
+                dbVersion = detectReq.result.version;
+                detectReq.result.close();
+                openWithVersion();
+            };
+            detectReq.onerror = () => {
+                // Falls DB noch nicht existiert
+                openWithVersion();
+            };
+            function openWithVersion() {
+                const open = indexedDB.open('verkaufAppDB', dbVersion);
+                open.onupgradeneeded = () => {
+                    const db = open.result;
+                    if (!db.objectStoreNames.contains('verkaufCache')) db.createObjectStore('verkaufCache');
+                };
+                open.onsuccess = () => {
+                    const db = open.result;
+                    if (!db.objectStoreNames.contains('verkaufCache')) {
+                        // DB schließen und Version erhöhen
+                        const nextVersion = db.version + 1;
+                        db.close();
+                        const req2 = indexedDB.open('verkaufAppDB', nextVersion);
+                        req2.onupgradeneeded = () => {
+                            const db2 = req2.result;
+                            if (!db2.objectStoreNames.contains('verkaufCache')) db2.createObjectStore('verkaufCache');
+                        };
+                        req2.onsuccess = () => resolve(req2.result);
+                        req2.onerror = () => reject(req2.error);
+                        return;
+                    }
+                    resolve(db);
+                };
+                open.onerror = () => reject(open.error);
+            }
+        });
+    };
+    async function idbGet(store, key) {
+        const db = await idbProm(store);
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(store, 'readonly');
+            const req = tx.objectStore(store).get(key);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+    async function idbSet(store, key, value) {
+        const db = await idbProm(store);
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(store, 'readwrite');
+            tx.objectStore(store).put(value, key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+        });
+    }
+
+    // Verkäufe laden (online/offline)
+    async function ladeVerkaeufe() {
+        const tableBody = document.getElementById('verkauf-tabelle');
+        tableBody.innerHTML = '';
+        let data = [];
+        let error = null;
+        if (navigator.onLine) {
+            try {
+                const res = await supabase
+                    .from('verkauf')
+                    .select('datum, namefb, artikel, preis, kommissionsnummer, preis_kommission')
+                    .order('datum', { ascending: false })
+                    .limit(10);
+                data = res.data || [];
+                error = res.error;
+                if (!error && Array.isArray(data)) await idbSet('verkaufCache', 'all', data);
+            } catch (e) { error = e; }
+        } else {
+            // Offline: aus IndexedDB
+            const cached = await idbGet('verkaufCache', 'all');
+            if (Array.isArray(cached)) data = cached;
+        }
+        if (error) {
+            tableBody.innerHTML = `<tr><td colspan="6">Fehler beim Laden der Verkäufe.</td></tr>`;
+            console.error(error);
+            return;
+        }
+        if (!data || data.length === 0) {
+            tableBody.innerHTML = `<tr><td colspan="6">Keine Verkäufe gefunden.</td></tr>`;
+            return;
+        }
+        data.forEach(verkauf => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${verkauf.datum ? new Date(verkauf.datum).toLocaleDateString() : ''}</td>
+                <td>${verkauf.namefb || ''}</td>
+                <td>${verkauf.artikel || ''}</td>
+                <td>${verkauf.preis != null ? Number(verkauf.preis).toFixed(2).replace('.', ',') + ' €' : ''}</td>
+                <td>${verkauf.kommissionsnummer || ''}</td>
+                <td>${verkauf.preis_kommission != null ? Number(verkauf.preis_kommission).toFixed(2).replace('.', ',') + ' €' : ''}</td>
+            `;
+            tableBody.appendChild(row);
+        });
+    }
+    document.addEventListener('DOMContentLoaded', ladeVerkaeufe);
+</script>
+</body>
+</html>

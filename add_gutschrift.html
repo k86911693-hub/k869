@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gutschrift hinzufügen</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm" type="module"></script>
+  <script src="supabase.js" type="module"></script>
+  <script src="autovervollstaendigung.js" type="module"></script>
+    <style>
+    body {
+      background-color: #3a1d45;
+      color: #e9d5f5;
+      animation: fadeIn 1s ease-in-out;
+    }
+    .navbar { background-color: #6a317c; }
+    .form-control, .btn {
+      background-color: #5a2c66;
+      color: #e9d5f5;
+      border: 1px solid #8e44ad;
+    }
+    .btn:hover {
+      background-color: #8e44ad;
+    }
+    .autocomplete-suggestions {
+      position: absolute;
+      background-color: #5a2c66;
+      color: #e9d5f5;
+      border: 1px solid #8e44ad;
+      z-index: 1000;
+      width: 100%;
+    }
+    .autocomplete-suggestions li {
+      padding: 5px;
+      cursor: pointer;
+    }
+    .autocomplete-suggestions li:hover {
+      background-color: #8e44ad;
+    }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-dark mb-4">
+  <div class="container-fluid">
+    <span class="navbar-brand">Gutschrift hinzufügen</span>
+    <div class="ms-auto">
+      <a href="gutschrift.html" class="btn btn-outline-light">Zurück zur Übersicht</a>
+      <span id="online-indicator" class="ms-3"></span>
+    </div>
+  </div>
+</nav>
+
+<div class="container">
+  <form id="gutschrift-form">
+    <div class="mb-3 position-relative">
+      <label for="namefb" class="form-label">Kunde (NameFB)</label>
+      <input type="text" id="namefb" class="form-control" placeholder="NameFB eingeben" autocomplete="off" required>
+      <ul id="namefb-suggestions" class="autocomplete-suggestions list-group mt-1" style="display: none;"></ul>
+    </div>
+    <div class="mb-3">
+      <label for="datum" class="form-label">Datum</label>
+      <input type="date" id="datum" class="form-control" required>
+    </div>
+    <div class="mb-3">
+      <label for="grund" class="form-label">Grund</label>
+      <input type="text" id="grund" class="form-control" placeholder="Grund der Gutschrift" required>
+    </div>
+    <div class="mb-3">
+      <label for="betrag" class="form-label">Betrag (€)</label>
+      <input type="number" id="betrag" class="form-control" placeholder="Betrag eingeben" step="0.01" required>
+    </div>
+    <button type="submit" class="btn btn-success">Gutschrift hinzufügen</button>
+  </form>
+</div>
+<script type="module">
+// Online/Offline-Indikator
+function updateOnlineIndicator() {
+    const el = document.getElementById('online-indicator');
+    if (!el) return;
+    if (navigator.onLine) {
+        el.innerHTML = '<span style="color:#7fff7f;font-weight:bold;"><i class="fa fa-wifi"></i> Online</span>';
+    } else {
+        el.innerHTML = '<span style="color:#ff7675;font-weight:bold;"><i class="fa fa-plug"></i> Offline</span>';
+    }
+}
+window.addEventListener('online', updateOnlineIndicator);
+window.addEventListener('offline', updateOnlineIndicator);
+updateOnlineIndicator();
+document.getElementById('datum').value = new Date().toISOString().split('T')[0];
+
+import { supabase } from './supabase.js';
+
+document.getElementById('gutschrift-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+
+    const namefb = document.getElementById('namefb').value.trim();
+    const datum = document.getElementById('datum').value;
+    const grund = document.getElementById('grund').value.trim();
+    const betrag = parseFloat(document.getElementById('betrag').value);
+
+    if (!namefb || !datum || !grund || isNaN(betrag)) {
+        alert('Bitte füllen Sie alle Felder korrekt aus.');
+        return;
+    }
+
+    function generiereGutschriftNummer() {
+        const jahr = new Date().getFullYear();
+        const zufall = Math.floor(1000 + Math.random() * 9000);
+        return `GS${jahr}${zufall}`;
+    }
+
+    const nummer = generiereGutschriftNummer();
+
+    const { data: kunde, error: kundeError } = await supabase
+      .from('kunden')
+      .select('id')
+      .eq('namefb', namefb)
+      .maybeSingle();
+
+    if (kundeError || !kunde) {
+      alert('Kunde nicht gefunden!');
+      return;
+    }
+
+    const { error: gutschriftError } = await supabase
+      .from('gutschrift')
+      .insert([{
+        kunde_id: kunde.id,
+        betrag: betrag,
+        nummer: nummer,
+        namefb: namefb,
+        grund: grund,
+        datum: datum,
+        eingelost: false,
+        eingeloest_am: null
+      }]);
+
+    if (gutschriftError) {
+      alert('Fehler beim Speichern der Gutschrift!');
+      return;
+    }
+
+    alert('Gutschrift erfolgreich hinzugefügt!');
+    document.getElementById('gutschrift-form').reset();
+    window.location.href = 'gutschrift.html';
+});
+
+const namefbInput = document.getElementById('namefb');
+const vorschlaegeBox = document.getElementById('namefb-suggestions');
+
+let aktuelleAuswahl = -1;
+let vorschlaege = [];
+
+async function ladeVorschlaege(suchtext) {
+    const { data } = await supabase
+        .from('kunden')
+        .select('namefb')
+        .ilike('namefb', `%${suchtext}%`);
+    return data ? data.map(k => k.namefb) : [];
+}
+
+namefbInput.addEventListener('input', async function() {
+    const wert = this.value.trim();
+    vorschlaegeBox.innerHTML = '';
+    vorschlaegeBox.style.display = 'none';
+    aktuelleAuswahl = -1;
+    if (!wert) return;
+    vorschlaege = await ladeVorschlaege(wert);
+    vorschlaege.forEach((v, idx) => {
+        const li = document.createElement('li');
+        li.textContent = v;
+        li.className = 'list-group-item list-group-item-action';
+        li.tabIndex = 0;
+        li.addEventListener('mousedown', function(e) {
+            namefbInput.value = v;
+            vorschlaegeBox.innerHTML = '';
+            vorschlaegeBox.style.display = 'none';
+        });
+        vorschlaegeBox.appendChild(li);
+    });
+    if (vorschlaege.length > 0) vorschlaegeBox.style.display = 'block';
+});
+
+namefbInput.addEventListener('keydown', function(e) {
+    const items = vorschlaegeBox.querySelectorAll('li');
+    if (!items.length) return;
+
+    if (e.key === 'ArrowDown') {
+        aktuelleAuswahl = (aktuelleAuswahl + 1) % items.length;
+        items.forEach((item, idx) => item.classList.toggle('active', idx === aktuelleAuswahl));
+        e.preventDefault();
+    } else if (e.key === 'ArrowUp') {
+        aktuelleAuswahl = (aktuelleAuswahl - 1 + items.length) % items.length;
+        items.forEach((item, idx) => item.classList.toggle('active', idx === aktuelleAuswahl));
+        e.preventDefault();
+    } else if ((e.key === 'Tab' || e.key === 'Enter') && aktuelleAuswahl > -1) {
+        namefbInput.value = items[aktuelleAuswahl].textContent;
+        vorschlaegeBox.innerHTML = '';
+        vorschlaegeBox.style.display = 'none';
+        e.preventDefault();
+        document.getElementById('grund').focus(); // Fokus auf das Grund-Feld setzen
+    }
+});
+
+document.addEventListener('click', (e) => {
+    if (!namefbInput.contains(e.target) && !vorschlaegeBox.contains(e.target)) {
+        vorschlaegeBox.innerHTML = '';
+        vorschlaegeBox.style.display = 'none';
+    }
+});
+</script>
+</body>
+</html>

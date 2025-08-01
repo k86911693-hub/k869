@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Startseite</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        html, body {
+            height: auto;
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+        }
+        body {
+            background-color: #3a1d45;
+            color: #e9d5f5;
+            font-family: 'Arial', sans-serif;
+            animation: fadeIn 1s;
+        }
+        .container {
+            min-height: 70vh;
+            max-width: 950px;
+            padding-top: 20px;
+            padding-bottom: 20px;
+            display: block;
+            height: auto;
+        }
+        .row.g-4, .row.mt-5 {
+            flex: unset;
+            align-items: stretch;
+        }
+        .row.mt-5.justify-content-center {
+            flex-wrap: wrap;
+            align-items: stretch;
+            margin-bottom: 0;
+            height: auto;
+        }
+        .col-md-6.mb-4 {
+            display: block;
+            height: auto;
+        }
+        .card.p-4.h-100.shadow {
+            min-height: unset;
+            max-height: unset;
+            overflow-y: visible;
+        }
+        @media (max-width: 991px) {
+            .container {
+                min-height: unset;
+                max-width: 100%;
+                padding-top: 10px;
+                padding-bottom: 10px;
+            }
+        }
+        footer {
+            background-color: #6a317c;
+            color: #e9d5f5;
+            text-align: center;
+            padding: 15px 0;
+            position: static;
+            width: 100%;
+        }
+        h1 {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #e9d5f5;
+            margin-bottom: 1.5rem;
+            margin-top: 0.5rem;
+        }
+        p {
+            font-size: 1.2rem;
+            color: #cda6e0;
+        }
+        @media (max-width: 600px) {
+            h1 {
+                font-size: 2.2rem;
+            }
+        }
+        .compact-box {
+            background-color: #4b2560;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .compact-box h1 {
+            font-size: 1.5rem;
+            margin-bottom: 10px;
+        }
+        .compact-box p {
+            font-size: 1rem;
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg" style="background: linear-gradient(90deg, var(--footer-bg) 80%, var(--card-bg) 100%); box-shadow: 0 2px 12px rgba(58,29,69,0.12);">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#" style="color: var(--accent-yellow); font-weight: bold;">
+                <i class="fas fa-home"></i> Zwerg&Muppi
+            </a>
+            <div class="ms-auto d-flex align-items-center">
+                <a href="kunden.html" class="btn btn-outline-light me-2">Kunden</a>
+                <a href="verkauf.html" class="btn btn-outline-light me-2">Verkauf</a>
+                <a href="kommission.html" class="btn btn-outline-light me-2">Kommission</a>
+                <a href="rechnung.html" id="btn-rechnung" class="btn btn-outline-light me-2">Rechnungen</a>
+                <a href="gutschrift.html" class="btn btn-outline-light me-2">Gutschrift</a>
+                <a href="pdf_links.html" id="btn-pdf" class="btn btn-outline-light me-2">PDF-Links</a>
+                <a href="stuebchen.html" id="btn-stuebchen" class="btn btn-outline-light me-2">Stübchen</a>
+                <a href="verkauf_archiv.html" class="btn btn-warning ms-2">Archiv</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <div class="compact-box">
+            <div style="display:flex; align-items:center; gap:18px; flex-wrap:nowrap; white-space:nowrap; min-height:2.5em;">
+                <h1 id="welcome-text" style="margin-bottom:0; white-space:nowrap; font-size:2rem; font-weight:bold; color:#e9d5f5; font-family:'Arial',sans-serif; display:inline; line-height:1.2;">Willkommen, <span id="username">Michi</span>!</h1>
+                <span id="motivation-text" style="font-size:1.3rem; font-weight:bold; color:#e9d5f5; font-family:'Arial',sans-serif; display:inline; margin-left:18px; line-height:1.2;"></span>
+            </div>
+        </div>
+        <div class="row justify-content-center mt-4">
+            <div class="col-md-7">
+                <div class="card p-3 h-100 shadow text-center" style="background-color:#4b2560; max-width:400px; margin:0 auto;">
+                    <h5 style="color:#cda6e0;">Umsatz-Ziel je Monatshälfte</h5>
+                    <div style="margin-bottom:18px;">
+                        <div style="font-size:1.1rem; color:#b2b2ff;">1.–15. des Monats</div>
+                        <div id="umsatz-h1" style="font-size:1.3rem; font-weight:bold; color:#6ec6ff; display:inline;"></div>
+                        <div class="progress" style="height:18px; background:#2e1a38;">
+                            <div id="balken-h1" class="progress-bar" role="progressbar" style="background:#6ec6ff; width:0%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div style="font-size:1.1rem; color:#b2b2ff;">16.–Monatsende</div>
+                        <div id="umsatz-h2" style="font-size:1.3rem; font-weight:bold; color:#6ec6ff; display:inline;"></div>
+                        <div class="progress" style="height:18px; background:#2e1a38;">
+                            <div id="balken-h2" class="progress-bar" role="progressbar" style="background:#6ec6ff; width:0%"></div>
+                        </div>
+                    </div>
+                    <div style="margin-top:18px;">
+                        <span style="color:#ffe066; font-weight:bold;">Tagesumsatz (<span id="heute"></span>):</span>
+                        <span id="tagesumsatz" style="color:#fff;"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-5">
+                <div class="card p-4 h-100 shadow text-center" style="background-color:#4b2560;">
+                    <div id="monatsumsatz-ergebnis" style="margin-bottom:18px; font-size:1.2rem; color:#ffe066;"></div>
+                    <h5 style="color:#cda6e0;">Top Kunden</h5>
+                    <div id="top-kunden"></div>
+                    <a href="add_verkauf.html" class="btn btn-warning mt-3">Neuen Verkauf hinzufügen</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <p>&copy; 2025 Verkaufsverwaltung. Alle Rechte vorbehalten.</p>
+    </footer>
+    <div id="status-message" style="position:fixed;top:20px;right:20px;z-index:9999;display:none;padding:12px 22px;background:#6a317c;color:#ffe066;font-weight:bold;border-radius:8px;box-shadow:0 2px 8px #0002;"></div>
+    <script type="module">
+    // Online/Offline-Indikator und Button-Sichtbarkeit
+    function updateOnlineIndicator() {
+        const el = document.getElementById('online-indicator');
+        if (el) {
+            if (navigator.onLine) {
+                el.innerHTML = '<i class="fa fa-wifi" style="color:#7fff7f;font-size:1.3em;"></i>';
+            } else {
+                el.innerHTML = '<i class="fa fa-wifi" style="color:#ff7675;font-size:1.3em;"></i>';
+            }
+        }
+        // Keine Buttons ausblenden, nur Status anzeigen
+    }
+    window.addEventListener('online', updateOnlineIndicator);
+    window.addEventListener('offline', updateOnlineIndicator);
+    updateOnlineIndicator();
+import { supabase } from './supabase.js';
+import { syncKundenCacheToIndexedDB, syncTableToIndexedDB } from './kunden_sync.js';
+// Alle wichtigen Tabellen beim Laden synchronisieren (für Offline-Nutzung)
+syncKundenCacheToIndexedDB();
+syncTableToIndexedDB('verkauf');
+syncTableToIndexedDB('bezahlt');
+syncTableToIndexedDB('storno');
+syncTableToIndexedDB('stuebchen_verkauf');
+syncTableToIndexedDB('gutschrift');
+syncTableToIndexedDB('kommissionen');
+
+// IndexedDB Hilfsfunktionen
+function openDB() {
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.open('pwa-db', 2);
+        req.onupgradeneeded = function(e) {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('kunden')) db.createObjectStore('kunden', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('verkauf')) db.createObjectStore('verkauf', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('bezahlt')) db.createObjectStore('bezahlt', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('storno')) db.createObjectStore('storno', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('stuebchen_verkauf')) db.createObjectStore('stuebchen_verkauf', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('gutschrift')) db.createObjectStore('gutschrift', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('kommissionen')) db.createObjectStore('kommissionen', { keyPath: 'id' });
+        };
+        req.onsuccess = function(e) { resolve(e.target.result); };
+        req.onerror = function(e) { reject(e.target.error); };
+    });
+}
+
+async function getAllFromStore(store) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readonly');
+        const req = tx.objectStore(store).getAll();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+const ZIEL = 4000;
+
+// Online/Offline-Indikator und reaktives Nachladen der Statistiken
+// (entfernt, da oben schon definiert)
+
+async function reloadStatsAndUI() {
+    // Nur die Statistiken und Anzeige neu laden, nicht die ganze Seite
+    const heute = new Date();
+    const jahr = heute.getFullYear();
+    const monat = heute.getMonth()+1;
+    const monatStr = pad2(monat);
+    const tag = heute.getDate();
+    const start1 = `${jahr}-${monatStr}-01`;
+    const ende1 = `${jahr}-${monatStr}-15`;
+    const start2 = `${jahr}-${monatStr}-16`;
+    const ende2 = new Date(jahr, monat, 0);
+    const ende2str = `${jahr}-${monatStr}-${pad2(ende2.getDate())}`;
+    document.getElementById('heute').textContent = `${pad2(tag)}.${pad2(monat)}.${jahr}`;
+    const summen_h1 = await fetchMonatsSummen(start1, ende1);
+    const summen_h2 = await fetchMonatsSummen(start2, ende2str);
+    const umsatzH1 = parseFloat(summen_h1.offen||0);
+    const bezahltH1 = parseFloat(summen_h1.bezahlt||0);
+    const storniertH1 = parseFloat(summen_h1.storniert||0);
+    // Für Zielbalken: nur offen+bezahlt zählen, storniert nicht
+    const gesamtH1 = umsatzH1 + bezahltH1;
+    const umsatzH2 = parseFloat(summen_h2.offen||0);
+    const bezahltH2 = parseFloat(summen_h2.bezahlt||0);
+    const storniertH2 = parseFloat(summen_h2.storniert||0);
+    const gesamtH2 = umsatzH2 + bezahltH2;
+    const heuteStr = `${jahr}-${monatStr}-${pad2(tag)}`;
+    const restUmsatz1 = Math.max(0, ZIEL - umsatzH1);
+    const restUmsatz2 = Math.max(0, ZIEL - umsatzH2);
+    const tage1 = getVerkaufstage(start1, ende1);
+    const tage2 = getVerkaufstage(start2, ende2str);
+    const verbleibend1 = (heuteStr <= ende1) ? getRestVerkaufstage(heuteStr, ende1) : 0;
+    const verbleibend2 = (heuteStr >= start2 && heuteStr <= ende2str) ? getRestVerkaufstage(heuteStr, ende2str) : 0;
+    const proTag1 = verbleibend1 > 0 ? restUmsatz1 / verbleibend1 : 0;
+    const proTag2 = verbleibend2 > 0 ? restUmsatz2 / verbleibend2 : 0;
+    let html1 = `<b>${formatEuro(gesamtH1)}</b> / ${formatEuro0(ZIEL)}`;
+    if (restUmsatz1 > 0 && proTag1 > 0) {
+        html1 += `<div style='font-size:1rem; margin-top:2px;'>Noch: ${formatEuro(restUmsatz1)} (<span style='color:#ffe066; font-weight:bold;'>${formatEuro(proTag1)} pro Tag</span>)</div>`;
+    } else if (restUmsatz1 <= 0) {
+        html1 += `<div style='color:#7fff7f; font-size:1rem; margin-top:2px; font-weight:bold;'>Ziel erreicht!</div>`;
+    }
+    document.getElementById('umsatz-h1').innerHTML = html1;
+    function zielFarbverlauf(val) {
+        if (val <= 0) return '#a80000';
+        if (val >= ZIEL) return '#7fff7f';
+        if (val < ZIEL/2) {
+            const t = val/(ZIEL/2);
+            const r = Math.round(168 + (255-168)*t);
+            const g = Math.round(0 + (224-0)*t);
+            const b = Math.round(0 + (102-0)*t);
+            return `rgb(${r},${g},${b})`;
+        } else {
+            const t = (val-ZIEL/2)/(ZIEL/2);
+            const r = Math.round(255 + (127-255)*t);
+            const g = Math.round(224 + (255-224)*t);
+            const b = Math.round(102 + (127-102)*t);
+            return `rgb(${r},${g},${b})`;
+        }
+    }
+    const prozentH1 = Math.min(100, (gesamtH1/ZIEL)*100);
+    document.getElementById('balken-h1').style.width = prozentH1 + '%';
+    document.getElementById('balken-h1').style.background = zielFarbverlauf(gesamtH1);
+    let html2 = `<b>${formatEuro(gesamtH2)}</b> / ${formatEuro0(ZIEL)}`;
+    if (restUmsatz2 > 0 && proTag2 > 0) {
+        html2 += `<div style='font-size:1rem; margin-top:2px;'>Noch: ${formatEuro(restUmsatz2)} (<span style='color:#ffe066; font-weight:bold;'>${formatEuro(proTag2)} pro Tag</span>)</div>`;
+    } else if (restUmsatz2 <= 0) {
+        html2 += `<div style='color:#7fff7f; font-size:1rem; margin-top:2px; font-weight:bold;'>Ziel erreicht!</div>`;
+    }
+    document.getElementById('umsatz-h2').innerHTML = html2;
+    const prozentH2 = Math.min(100, (gesamtH2/ZIEL)*100);
+    document.getElementById('balken-h2').style.width = prozentH2 + '%';
+    document.getElementById('balken-h2').style.background = zielFarbverlauf(gesamtH2);
+    const tagesumsatz = await fetchTagesumsatz(heuteStr);
+    document.getElementById('tagesumsatz').textContent = formatEuro(tagesumsatz);
+    const monatsgesamt = gesamtH1 + gesamtH2;
+    document.getElementById('monatsumsatz-ergebnis').innerHTML = `<div style='margin-bottom:8px; color:#ffe066; font-size:1.2rem;'><strong>Monatsgesamtumsatz (inkl. storniert):</strong> ${formatEuro(monatsgesamt)}</div>`;
+    const topKunden = await fetchTopKunden(5);
+    let topHtml = '';
+    if (topKunden.length > 0) {
+        topHtml += `<table class='table table-sm table-borderless' style='color:#ffe066; background:transparent; margin:0;'><thead><tr><th style='color:#cda6e0;'>#</th><th style='color:#cda6e0;'>Kunde</th><th style='color:#cda6e0; text-align:right;'>Umsatz</th></tr></thead><tbody>`;
+        topKunden.forEach((kunde, i) => {
+            const name = kunde.anzeigename || '';
+            const umsatz = formatEuro(kunde.umsatz||0);
+            topHtml += `<tr><td style='font-weight:bold;'>${i+1}.</td><td>${name}</td><td style='text-align:right;'>${umsatz}</td></tr>`;
+        });
+        topHtml += '</tbody></table>';
+    } else {
+        topHtml = `<span style='color:#b2b2ff;'>Keine Verkäufe im aktuellen Monat.</span>`;
+    }
+    document.getElementById('top-kunden').innerHTML = topHtml;
+}
+
+window.addEventListener('online', () => { updateOnlineIndicator(); reloadStatsAndUI(); });
+window.addEventListener('offline', () => { updateOnlineIndicator(); reloadStatsAndUI(); });
+// Beim Laden der Seite Statistiken laden
+reloadStatsAndUI();
+updateOnlineIndicator();
+const username = sessionStorage.getItem('username') || 'Michi';
+document.getElementById('username').textContent = username;
+
+// Motivationssprüche, täglich wechselnd
+const motivationSprueche = [
+    "Jeder Tag ist eine neue Chance!",
+    "Du schaffst das!",
+    "Mit jedem Verkauf wächst dein Erfolg!",
+    "Bleib dran – kleine Schritte führen zum Ziel!",
+    "Heute ist ein guter Tag für neue Rekorde!",
+    "Dein Einsatz zahlt sich aus!",
+    "Lächeln und durchstarten!",
+    "Erfolg beginnt mit dem ersten Schritt!",
+    "Jeder Kunde zählt!",
+    "Mach heute das Beste daraus!"
+];
+const heute = new Date();
+const spruchIndex = heute.getFullYear() * 1000 + heute.getMonth() * 100 + heute.getDate();
+const spruch = motivationSprueche[spruchIndex % motivationSprueche.length];
+document.getElementById('motivation-text').textContent = spruch;
+// --- Kundenliste für Offline-Autovervollständigung ---
+async function ladeKundenUndCache() {
+    let kunden = [];
+    if (navigator.onLine) {
+        // Online: Hole Kunden aus Supabase und speichere sie lokal
+        try {
+            const { data, error } = await supabase.from('kunden').select('id, anzeigename');
+            if (!error && Array.isArray(data)) {
+                kunden = data;
+                localStorage.setItem('kunden_cache', JSON.stringify(kunden));
+            } else {
+                // Fallback auf Cache
+                const cache = localStorage.getItem('kunden_cache');
+                if (cache) kunden = JSON.parse(cache);
+            }
+        } catch (e) {
+            const cache = localStorage.getItem('kunden_cache');
+            if (cache) kunden = JSON.parse(cache);
+        }
+    } else {
+        // Offline: Nutze Cache
+        const cache = localStorage.getItem('kunden_cache');
+        if (cache) kunden = JSON.parse(cache);
+    }
+    return kunden;
+}
+
+// Beispiel: Nutzung für Autovervollständigung (z. B. in add_verkauf.html)
+// const kunden = await ladeKundenUndCache();
+// ... dann für Autovervollständigung verwenden ...
+function pad2(n) { return n < 10 ? '0'+n : n; }
+function formatEuro(val) {
+    return val.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2}) + '\u00A0€';
+}
+function formatEuro0(val) {
+    return val.toLocaleString('de-DE', {maximumFractionDigits:0}) + '\u00A0€';
+}
+function getVerkaufstage(start, ende) {
+    let count = 0;
+    let d = new Date(start);
+    let end = new Date(ende);
+    while (d <= end) {
+        let w = d.getDay();
+        if (w >= 1 && w <= 6) count++;
+        d.setDate(d.getDate()+1);
+    }
+    return count;
+}
+function getRestVerkaufstage(heute, ende) {
+    let count = 0;
+    let d = new Date(heute);
+    let end = new Date(ende);
+    while (d <= end) {
+        let w = d.getDay();
+        if (w >= 1 && w <= 6) count++;
+        d.setDate(d.getDate()+1);
+    }
+    return count;
+}
+async function fetchMonatsSummen(start, ende) {
+    if (navigator.onLine) {
+        const { data, error } = await supabase.rpc('monats_summen', { _startdatum: start, _enddatum: ende });
+        if (error || !data || !data[0]) {
+            console.error('Fehler bei fetchMonatsSummen:', error);
+            return {offen:0, bezahlt:0, storniert:0, gesamt:0};
+        }
+        // Online bleibt wie gehabt
+        return {...data[0], gesamt: (parseFloat(data[0].offen||0) + parseFloat(data[0].bezahlt||0) + parseFloat(data[0].storniert||0))};
+    } else {
+        // Offline: Summiere getrennt wie online
+        const [verkauf, bezahlt, storno] = await Promise.all([
+            getAllFromStore('verkauf'),
+            getAllFromStore('bezahlt'),
+            getAllFromStore('storno')
+        ]);
+        function summe(arr) {
+            return arr.filter(e => e.datum >= start && e.datum <= ende)
+                .reduce((a,b)=>a+parseFloat(b.preis||0),0);
+        }
+        const offen = summe(verkauf);
+        const bezahltSum = summe(bezahlt);
+        const storniert = summe(storno);
+        const gesamt = offen + bezahltSum + storniert;
+        return {
+            offen,
+            bezahlt: bezahltSum,
+            storniert,
+            gesamt
+        };
+    }
+}
+async function fetchTagesumsatz(datum) {
+    if (navigator.onLine) {
+        let sum = 0;
+        for (const table of ['verkauf','bezahlt']) {
+            const { data, error } = await supabase
+                .from(table)
+                .select('preis')
+                .eq('datum', datum);
+            if (error) {
+                console.error('Fehler bei fetchTagesumsatz:', error);
+            }
+            if (data) {
+                sum += data.reduce((a,b)=>a+parseFloat(b.preis||0),0);
+            }
+        }
+        return sum;
+    } else {
+        // Offline: Summiere aus verkauf und bezahlt aus IndexedDB
+        const [verkauf, bezahlt] = await Promise.all([
+            getAllFromStore('verkauf'),
+            getAllFromStore('bezahlt')
+        ]);
+        console.log('Offline fetchTagesumsatz:', {verkauf, bezahlt, datum});
+        function summe(arr) {
+            return arr.filter(e => e.datum === datum)
+                .reduce((a,b)=>a+parseFloat(b.preis||0),0);
+        }
+        return summe(verkauf) + summe(bezahlt);
+    }
+}
+async function fetchTopKunden(limit=5) {
+    const heute = new Date();
+    const jahr = heute.getFullYear();
+    const monat = heute.getMonth()+1;
+    const monatStr = pad2(monat);
+    const start = `${jahr}-${monatStr}-01`;
+    const ende = `${jahr}-${monatStr}-${pad2(new Date(jahr, monat, 0).getDate())}`;
+    if (navigator.onLine) {
+        // Online wie gehabt (inkl. RPC)
+        try {
+            const { data, error } = await supabase.rpc('top_kunden_monat', {
+                _start: start,
+                _ende: ende,
+                _limit: limit
+            });
+            if (!error && Array.isArray(data) && data.length > 0 && data[0].anzeigename !== undefined) {
+                return data.map(k => ({ anzeigename: k.anzeigename, umsatz: parseFloat(k.umsatz||0) }));
+            }
+        } catch (e) {}
+        // Fallback: eigene Berechnung wie bisher
+        const { data: kunden, error: kundenError } = await supabase.from('kunden').select('id, anzeigename');
+        if (kundenError || !kunden) return [];
+        const kundenMap = {};
+        kunden.forEach(k => { kundenMap[k.id] = k.anzeigename; });
+        const [verkauf, bezahlt] = await Promise.all([
+            supabase.from('verkauf').select('kunde_id, preis').gte('datum', start).lte('datum', ende),
+            supabase.from('bezahlt').select('kunde_id, preis').gte('datum', start).lte('datum', ende)
+        ]);
+        if (verkauf.error || bezahlt.error) return [];
+        const summen = {};
+        function addSum(arr) {
+            arr.data.forEach(e => {
+                if (!e.kunde_id) return;
+                if (!summen[e.kunde_id]) summen[e.kunde_id] = 0;
+                summen[e.kunde_id] += parseFloat(e.preis) || 0;
+            });
+        }
+        addSum(verkauf);
+        addSum(bezahlt);
+        const arr = Object.entries(summen).map(([id, umsatz]) => ({
+            anzeigename: kundenMap[id] || id,
+            umsatz
+        }));
+        arr.sort((a,b) => b.umsatz - a.umsatz);
+        return arr.slice(0, limit);
+    } else {
+        // Offline: alles aus IndexedDB
+        const [kunden, verkauf, bezahlt] = await Promise.all([
+            getAllFromStore('kunden'),
+            getAllFromStore('verkauf'),
+            getAllFromStore('bezahlt')
+        ]);
+        console.log('Offline fetchTopKunden:', {kunden, verkauf, bezahlt, start, ende});
+        const kundenMap = {};
+        kunden.forEach(k => { kundenMap[k.id] = k.anzeigename; });
+        const summen = {};
+        function addSum(arr) {
+            arr.forEach(e => {
+                if (!e.kunde_id) return;
+                // Zeitraum filtern
+                if (e.datum < start || e.datum > ende) return;
+                if (!summen[e.kunde_id]) summen[e.kunde_id] = 0;
+                summen[e.kunde_id] += parseFloat(e.preis) || 0;
+            });
+        }
+        addSum(verkauf);
+        addSum(bezahlt);
+        const arr = Object.entries(summen).map(([id, umsatz]) => ({
+            anzeigename: kundenMap[id] || id,
+            umsatz
+        }));
+        arr.sort((a,b) => b.umsatz - a.umsatz);
+        return arr.slice(0, limit);
+    }
+}
+(async function() {
+    const heute = new Date();
+    const jahr = heute.getFullYear();
+    const monat = heute.getMonth()+1;
+    const monatStr = pad2(monat);
+    const tag = heute.getDate();
+    const start1 = `${jahr}-${monatStr}-01`;
+    const ende1 = `${jahr}-${monatStr}-15`;
+    const start2 = `${jahr}-${monatStr}-16`;
+    const ende2 = new Date(jahr, monat, 0);
+    const ende2str = `${jahr}-${monatStr}-${pad2(ende2.getDate())}`;
+    document.getElementById('heute').textContent = `${pad2(tag)}.${pad2(monat)}.${jahr}`;
+    const summen_h1 = await fetchMonatsSummen(start1, ende1);
+    const summen_h2 = await fetchMonatsSummen(start2, ende2str);
+    const umsatzH1 = parseFloat(summen_h1.offen||0);
+    const bezahltH1 = parseFloat(summen_h1.bezahlt||0);
+    const storniertH1 = parseFloat(summen_h1.storniert||0);
+    // Für Zielbalken: nur offen+bezahlt zählen, storniert nicht
+    const gesamtH1 = umsatzH1 + bezahltH1;
+    const umsatzH2 = parseFloat(summen_h2.offen||0);
+    const bezahltH2 = parseFloat(summen_h2.bezahlt||0);
+    const storniertH2 = parseFloat(summen_h2.storniert||0);
+    const gesamtH2 = umsatzH2 + bezahltH2;
+    const tage1 = getVerkaufstage(start1, ende1);
+    const tage2 = getVerkaufstage(start2, ende2str);
+    const heuteStr = `${jahr}-${monatStr}-${pad2(tag)}`;
+    const verbleibend1 = (heuteStr <= ende1) ? getRestVerkaufstage(heuteStr, ende1) : 0;
+    const verbleibend2 = (heuteStr >= start2 && heuteStr <= ende2str) ? getRestVerkaufstage(heuteStr, ende2str) : 0;
+    const restUmsatz1 = Math.max(0, ZIEL - umsatzH1);
+    const restUmsatz2 = Math.max(0, ZIEL - umsatzH2);
+    const proTag1 = verbleibend1 > 0 ? restUmsatz1 / verbleibend1 : 0;
+    const proTag2 = verbleibend2 > 0 ? restUmsatz2 / verbleibend2 : 0;
+    let html1 = `<b>${formatEuro(gesamtH1)}</b> / ${formatEuro0(ZIEL)}`;
+    if (restUmsatz1 > 0 && proTag1 > 0) {
+        html1 += `<div style='font-size:1rem; margin-top:2px;'>Noch: ${formatEuro(restUmsatz1)} (<span style='color:#ffe066; font-weight:bold;'>${formatEuro(proTag1)} pro Tag</span>)</div>`;
+    } else if (restUmsatz1 <= 0) {
+        html1 += `<div style='color:#7fff7f; font-size:1rem; margin-top:2px; font-weight:bold;'>Ziel erreicht!</div>`;
+    }
+    document.getElementById('umsatz-h1').innerHTML = html1;
+    // Farbverlauf: 0 = dunkelrot, 2000 = gelb, 4000 = hellgrün
+    function zielFarbverlauf(val) {
+        // val: 0...ZIEL
+        if (val <= 0) return '#a80000'; // dunkelrot
+        if (val >= ZIEL) return '#7fff7f'; // hellgrün
+        if (val < ZIEL/2) {
+            // rot -> gelb
+            // #a80000 -> #ffe066
+            // Interpolieren
+            const t = val/(ZIEL/2);
+            // rot: 168->255, grün: 0->224, blau: 0->102
+            const r = Math.round(168 + (255-168)*t);
+            const g = Math.round(0 + (224-0)*t);
+            const b = Math.round(0 + (102-0)*t);
+            return `rgb(${r},${g},${b})`;
+        } else {
+            // gelb -> hellgrün
+            // #ffe066 -> #7fff7f
+            const t = (val-ZIEL/2)/(ZIEL/2);
+            // rot: 255->127, grün: 224->255, blau: 102->127
+            const r = Math.round(255 + (127-255)*t);
+            const g = Math.round(224 + (255-224)*t);
+            const b = Math.round(102 + (127-102)*t);
+            return `rgb(${r},${g},${b})`;
+        }
+    }
+    const prozentH1 = Math.min(100, (gesamtH1/ZIEL)*100);
+    document.getElementById('balken-h1').style.width = prozentH1 + '%';
+    document.getElementById('balken-h1').style.background = zielFarbverlauf(gesamtH1);
+    let html2 = `<b>${formatEuro(gesamtH2)}</b> / ${formatEuro0(ZIEL)}`;
+    if (restUmsatz2 > 0 && proTag2 > 0) {
+        html2 += `<div style='font-size:1rem; margin-top:2px;'>Noch: ${formatEuro(restUmsatz2)} (<span style='color:#ffe066; font-weight:bold;'>${formatEuro(proTag2)} pro Tag</span>)</div>`;
+    } else if (restUmsatz2 <= 0) {
+        html2 += `<div style='color:#7fff7f; font-size:1rem; margin-top:2px; font-weight:bold;'>Ziel erreicht!</div>`;
+    }
+    document.getElementById('umsatz-h2').innerHTML = html2;
+    const prozentH2 = Math.min(100, (gesamtH2/ZIEL)*100);
+    document.getElementById('balken-h2').style.width = prozentH2 + '%';
+    document.getElementById('balken-h2').style.background = zielFarbverlauf(gesamtH2);
+    const tagesumsatz = await fetchTagesumsatz(heuteStr);
+    document.getElementById('tagesumsatz').textContent = formatEuro(tagesumsatz);
+    const monatsgesamt = gesamtH1 + gesamtH2;
+    document.getElementById('monatsumsatz-ergebnis').innerHTML = `<div style='margin-bottom:8px; color:#ffe066; font-size:1.2rem;'><strong>Monatsgesamtumsatz (inkl. storniert):</strong> ${formatEuro(monatsgesamt)}</div>`;
+    const topKunden = await fetchTopKunden(5);
+    let topHtml = '';
+    if (topKunden.length > 0) {
+        topHtml += `<table class='table table-sm table-borderless' style='color:#ffe066; background:transparent; margin:0;'><thead><tr><th style='color:#cda6e0;'>#</th><th style='color:#cda6e0;'>Kunde</th><th style='color:#cda6e0; text-align:right;'>Umsatz</th></tr></thead><tbody>`;
+        topKunden.forEach((kunde, i) => {
+            const name = kunde.anzeigename || '';
+            const umsatz = formatEuro(kunde.umsatz||0);
+            topHtml += `<tr><td style='font-weight:bold;'>${i+1}.</td><td>${name}</td><td style='text-align:right;'>${umsatz}</td></tr>`;
+        });
+        topHtml += '</tbody></table>';
+    } else {
+        topHtml = `<span style='color:#b2b2ff;'>Keine Verkäufe im aktuellen Monat.</span>`;
+    }
+    document.getElementById('top-kunden').innerHTML = topHtml;
+})();
+
+</script>
+</body>
+</html>

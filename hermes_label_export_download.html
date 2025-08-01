@@ -1,0 +1,107 @@
+<!-- hermes_label_export_download.html -->
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Hermes Label Export</title>
+</head>
+<body>
+  <h2>Hermes Label Export</h2>
+  <form id="exportForm">
+    <label for="ids">IDs (kommagetrennt):</label>
+    <input type="text" id="ids" name="ids" required>
+    <button type="submit">CSV herunterladen</button>
+  </form>
+
+  <script type="module">
+    import { supabase } from './supabase.js';
+
+    document.getElementById('exportForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+
+      const idsInput = document.getElementById('ids').value.trim();
+      if (!idsInput) {
+        alert('Bitte IDs eingeben.');
+        return;
+      }
+
+      const ids = idsInput.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id));
+      if (ids.length === 0) {
+        alert('Ungültige ID-Liste.');
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('hermes_labeldaten')
+        .select('*')
+        .in('id', ids);
+
+      if (error || !data || data.length === 0) {
+        alert('Fehler beim Laden der Daten.');
+        console.error(error);
+        return;
+      }
+
+      const header = [
+        'Vorname (20)', 'Nachname/Firmenname (30)', 'Adresszusatz (50)',
+        'Straße (27)', 'Hausnummer (5)', 'PLZ (10)', 'Ort (30)',
+        'Tel. Vorwahl (6)', 'Telefonnummer (14)', 'E-Mail-Adresse (70)',
+        'Kundenreferenznummer (20)', 'Paketklasse', 'Paketgewicht in kg',
+        'Sperrgutkennzeichen', 'Nachnahmebetrag', 'Zusatzinformation'
+      ];
+
+      const rows = data.map(row => [
+        row.name ?? '',
+        row.nachname ?? row.nach_name ?? row.Nachname ?? '',
+        row.adresszusatz ?? '',
+        row.straße ?? '',
+        row.hausnummer ?? '',
+        row.postleitzahl ?? '',
+        row.ort ?? '',
+        row.tel_vorwahl ?? '',
+        row.telefonnummer ?? '',
+        row.email ?? row.e_mail ?? row['e-mail'] ?? '',
+        row.anzeigename ?? row.kundenreferenznummer ?? '',
+        row.paketklasse ?? '',
+        row.paketgewicht !== undefined && row.paketgewicht !== '' ? 
+          parseFloat(row.paketgewicht).toFixed(2).replace('.', ',') :
+          (row.gewicht !== undefined && row.gewicht !== '' ? 
+            parseFloat(row.gewicht).toFixed(2).replace('.', ',') : ''),
+        row.sperrgutkennzeichen ?? '',
+        row.nachnahmebetrag ?? '',
+        row.zusatzinformation ?? ''
+      ]);
+
+      let csvContent = '';
+      csvContent += header.join('\t') + '\n';
+      rows.forEach(r => {
+        csvContent += r.join('\t') + '\n';
+      });
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const now = new Date();
+      const filename = `Hermes_Label_${now.toLocaleDateString('de-DE').replace(/\./g, '_')}_${now.getHours()}-${now.getMinutes()}-${now.getSeconds()}.csv`;
+      link.setAttribute('href', url);
+      link.setAttribute('download', filename);
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      // Optional: exportiert=true + Gewicht auf 2 Nachkommastellen patchen
+      for (const row of data) {
+        const gewicht = row.gewicht !== undefined && row.gewicht !== '' ? parseFloat(row.gewicht).toFixed(2) : null;
+        const updatePayload = { exportiert: true };
+        if (gewicht !== null) updatePayload.gewicht = gewicht;
+
+        await supabase
+          .from('hermes_labeldaten')
+          .update(updatePayload)
+          .eq('id', row.id);
+      }
+    });
+  </script>
+</body>
+</html>

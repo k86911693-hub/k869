@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>Stübchen-Verkäufe nach Monat</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+    <style>
+        body { background-color: #3a1d45; color: #e9d5f5; font-family: 'Arial', sans-serif; }
+        .card { background-color: #4b2560; color: #e9d5f5; border: none; }
+        h1 { color: #ffe066; }
+        th { color: #cda6e0; }
+        .table thead th { border-bottom: 2px solid #ffe066; }
+        .table-striped > tbody > tr:nth-of-type(odd) { background-color: #56306e; }
+        .table-striped > tbody > tr:nth-of-type(even) { background-color: #3a1d45; }
+        .table td, .table th { vertical-align: middle; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark" style="background-color:#4b2560;">
+      <div class="container-fluid">
+        <a class="navbar-brand" href="stuebchen.html">Zurück</a>
+      </div>
+    </nav>
+    <div class="container mt-5">
+        <div class="card p-4 shadow text-center">
+            <h1>Stübchen-Verkäufe nach Monat</h1>
+            <form class="row g-3 justify-content-center mb-4" id="monat-form">
+                <div class="col-auto">
+                    <input type="month" class="form-control" id="monat-auswahl" required>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-warning">Anzeigen</button>
+                </div>
+            </form>
+            <div id="umsatz-monat" class="mb-4"></div>
+            <div class="table-responsive">
+                <table class="table table-striped table-hover table-bordered mt-4" id="stuebchen-tabelle">
+                    <thead>
+                        <tr>
+                            <th>Preis</th>
+                            <th>Artikel</th>
+                            <th>Menge</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Daten werden hier eingefügt -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <script>
+        const supabaseUrl = 'https://mibyeyujimmgucfgashg.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pYnlleXVqaW1tZ3VjZmdhc2hnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NTU2NzU2MiwiZXhwIjoyMDYxMTQzNTYyfQ.g0cUyzQcmuZ9lLjRnag5wawi0qp_Y9KoZMHSC2864YY';
+        const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+        async function ladeStuebchenMonat(jahr, monat) {
+            const ersterTag = `${jahr}-${monat}-01`;
+            const letzterTag = new Date(jahr, parseInt(monat), 0).toISOString().slice(0, 10);
+
+            // Umsatz berechnen aus der View
+            const { data: alle, error: errorAlle } = await supabase
+                .from('alle_stuebchen_verkaeufe')
+                .select('preis, menge, datum')
+                .gte('datum', ersterTag)
+                .lte('datum', letzterTag);
+
+            let umsatz = 0;
+            if (alle && alle.length > 0) {
+                umsatz = alle.reduce((sum, row) => sum + Number(row.preis), 0);
+            }
+
+            document.getElementById('umsatz-monat').innerHTML = `
+                <div class="card umsatz-card mx-auto" style="max-width:350px;">
+                    <div class="card-body">
+                        <h5 class="card-title">Umsatz im ${new Date(ersterTag).toLocaleString('de-DE', { month: 'long', year: 'numeric' })}</h5>
+                        <p class="card-text fs-3 fw-bold">${umsatz.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}</p>
+                    </div>
+                </div>
+            `;
+
+            // Verkäufe für den Monat aus der View laden
+            const { data, error } = await supabase
+                .from('alle_stuebchen_verkaeufe')
+                .select('preis, artikel, menge, datum')
+                .gte('datum', ersterTag)
+                .lte('datum', letzterTag)
+                .order('datum', { ascending: false });
+
+            // Gruppiere gleiche Artikel und summiere Menge und Preis
+            const artikelMap = new Map();
+            data.forEach(row => {
+                const key = row.artikel ?? '';
+                if (!artikelMap.has(key)) {
+                    artikelMap.set(key, { 
+                        artikel: key, 
+                        menge: 0, 
+                        gesamtpreis: 0 
+                    });
+                }
+                const eintrag = artikelMap.get(key);
+                eintrag.menge += Number(row.menge) || 0;
+                eintrag.gesamtpreis += Number(row.preis) || 0;
+            });
+
+            // Tabelle befüllen mit gruppierten Daten
+            const tbody = document.querySelector('#stuebchen-tabelle tbody');
+            tbody.innerHTML = '';
+
+            if (artikelMap.size === 0) {
+                tbody.innerHTML = `<tr><td colspan="3">Keine Verkäufe gefunden.</td></tr>`;
+            } else {
+                artikelMap.forEach(eintrag => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${eintrag.gesamtpreis.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}</td>
+                        <td>${eintrag.artikel}</td>
+                        <td>${eintrag.menge}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        }
+
+        // Standard: aktueller Monat vorauswählen
+        document.addEventListener('DOMContentLoaded', () => {
+            const heute = new Date();
+            const monat = String(heute.getMonth() + 1).padStart(2, '0');
+            const jahr = heute.getFullYear();
+            document.getElementById('monat-auswahl').value = `${jahr}-${monat}`;
+            ladeStuebchenMonat(jahr, monat);
+        });
+
+        // Bei Auswahl eines Monats neu laden
+        document.getElementById('monat-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const monatWert = document.getElementById('monat-auswahl').value;
+            if (monatWert) {
+                const [jahr, monat] = monatWert.split('-');
+                ladeStuebchenMonat(jahr, monat);
+            }
+        });
+    </script>
+</body>
+</html>

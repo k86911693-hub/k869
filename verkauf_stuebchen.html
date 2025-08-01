@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Stübchen Verkauf</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.7/dist/umd/supabase.min.js"></script>
+  <style>
+    body { background-color: #3a1d45; color: #e9d5f5; font-family: Arial, sans-serif; margin: 0; padding: 0; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 2rem 1rem; }
+    .navbar { width: 100%; background: #6a317c; color: #e9d5f5; padding: 1rem 1.5rem; margin-bottom: 2rem; border-radius: 0 0 0.7rem 0.7rem; box-shadow: 0 2px 8px rgba(0,0,0,0.04); display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; }
+    .navbar .nav-title { font-size: 1.2rem; font-weight: 600; letter-spacing: 0.03em; white-space: nowrap; }
+    .navbar .nav-links { display: flex; flex-wrap: wrap; gap: 1.2rem; }
+    .navbar .nav-links a { color: #e9d5f5 !important; text-decoration: none; font-weight: 500; transition: color 0.2s; font-size: 1rem; white-space: nowrap; }
+    .navbar .nav-links a:hover { color: #cda6e0 !important; text-decoration: underline; }
+    .stuebchen-eingabe-tabelle { width: 100%; border-collapse: separate; border-spacing: 0; margin-bottom: 1.5rem; background: #fff; border-radius: 0.7rem 0.7rem 0 0; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+    .stuebchen-eingabe-tabelle th, .stuebchen-eingabe-tabelle td { padding: 0.3rem 0.5rem; text-align: left; min-width: 120px; max-width: 200px; box-sizing: border-box; }
+    .stuebchen-eingabe-tabelle th { font-weight: 600; color: #222; background: #f1f3f6; }
+    .stuebchen-eingabe-tabelle input.form-control { width: 100%; border: 1.5px solid #b0b0b0; border-radius: 0.5rem; padding: 0.5rem 0.9rem; background: #fff; color: #222; font-size: 1rem; box-sizing: border-box; }
+    .stuebchen-eingabe-tabelle input.form-control:focus { border-color: #007bff; outline: none; background: #f8f9fa; }
+    .stuebchen-eingabe-tabelle button { width: 100%; border-radius: 0.5rem; border: none; background: #8e44ad; color: #fff; font-weight: 500; font-size: 1rem; padding: 0.5rem 0; cursor: pointer; }
+    .stuebchen-eingabe-tabelle button:hover { background: #6a317c; }
+    .btn-danger { background: #dc3545; color: #fff; border: none; border-radius: 0.3rem; padding: 0.3rem 0.7rem; cursor: pointer; font-size: 0.95rem; }
+    .btn-danger:hover { background: #b52a37; }
+    .stuebchen-eingabe-tabelle tbody td {
+      color: #000;
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <span class="nav-title">Stübchen</span>
+    <span class="nav-links">
+      <a href="add_verkauf.html">Zurück</a>
+       </nav>
+  <div class="container">
+    <h2>Michis Stübchenliste</h2>
+    <table class="stuebchen-eingabe-tabelle">
+      <thead>
+        <tr>
+          <th>Datum</th>
+          <th>Preis</th>
+          <th>Artikel</th>
+          <th>Menge</th>
+          <th>Aktion</th>
+        </tr>
+        <tr>
+          <td><input type="date" id="datum" class="form-control" required autocomplete="off"></td>
+          <td><input type="number" id="preis" class="form-control" placeholder="Preis eingeben" step="0.01" required inputmode="decimal"></td>
+          <td><input type="text" id="artikel" class="form-control" placeholder="Artikel eingeben" required></td>
+          <td><input type="number" id="menge" class="form-control" value="1" min="1"></td>
+          <td><button type="button" id="speichern-btn">Speichern</button></td>
+        </tr>
+      </thead>
+      <tbody id="stuebchen-tabelle">
+        <!-- Verkäufe werden hier dynamisch eingefügt -->
+      </tbody>
+    </table>
+  </div>
+  <script>
+    const SUPABASE_URL = 'https://mibyeyujimmgucfgashg.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pYnlleXVqaW1tZ3VjZmdhc2hnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NTU2NzU2MiwiZXhwIjoyMDYxMTQzNTYyfQ.g0cUyzQcmuZ9lLjRnag5wawi0qp_Y9KoZMHSC2864YY';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    function formatCurrency(value) {
+      return Number(value).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+    }
+
+    function formatDateDE(isoDate) {
+      if (!isoDate) return '';
+      const d = new Date(isoDate);
+      // Tag und Monat immer zweistellig
+      const tag = String(d.getDate()).padStart(2, '0');
+      const monat = String(d.getMonth() + 1).padStart(2, '0');
+      const jahr = d.getFullYear();
+      return `${tag}.${monat}.${jahr}`;
+    }
+
+    async function ladeStuebchenTabelle() {
+      const tbody = document.getElementById('stuebchen-tabelle');
+      tbody.innerHTML = '';
+      const { data, error } = await supabaseClient
+        .from('stuebchen_verkauf')
+        .select('datum, preis, artikel, menge, id')
+        .order('datum', { ascending: false });
+      if (error) {
+        alert('Fehler beim Laden der Daten!');
+        return;
+      }
+      data.forEach(eintrag => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${formatDateDE(eintrag.datum)}</td>
+          <td>${formatCurrency(eintrag.preis)}</td>
+          <td>${eintrag.artikel}</td>
+          <td>${eintrag.menge}</td>
+          <td><button class="btn-danger loesch-button" data-id="${eintrag.id}">Löschen</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function capitalizeFirstLetter(str) {
+      if (!str) return '';
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      // Datum vorbefüllen
+      const datumInput = document.getElementById('datum');
+      if (datumInput && !datumInput.value) {
+        const heute = new Date();
+        const yyyy = heute.getFullYear();
+        const mm = String(heute.getMonth() + 1).padStart(2, '0');
+        const dd = String(heute.getDate()).padStart(2, '0');
+        datumInput.value = `${yyyy}-${mm}-${dd}`;
+      }
+
+      ladeStuebchenTabelle();
+
+      const speichernBtn = document.getElementById('speichern-btn');
+      speichernBtn.addEventListener('click', async function(e) {
+        e.preventDefault();
+
+        const datum = document.getElementById('datum').value.trim();
+        const preis = document.getElementById('preis').value.trim();
+        const artikelInput = document.getElementById('artikel');
+        const artikel = capitalizeFirstLetter(artikelInput.value.trim());
+        const menge = document.getElementById('menge').value.trim();
+
+        if (!datum || !preis || !artikel || !menge) {
+          alert('Bitte alle Pflichtfelder ausfüllen!');
+          return;
+        }
+
+        // In Supabase speichern
+        const { error } = await supabaseClient
+          .from('stuebchen_verkauf')
+          .insert([
+            { datum, preis: parseFloat(preis), artikel, menge: parseInt(menge) }
+          ]);
+        if (error) {
+          alert('Fehler beim Speichern!');
+          return;
+        }
+
+        // Felder leeren (außer Datum)
+        document.getElementById('preis').value = '';
+        document.getElementById('artikel').value = '';
+        document.getElementById('menge').value = '';
+        document.getElementById('preis').focus();
+
+        // Tabelle neu laden
+        await ladeVerkaeufeAusKommiliste();
+
+        // Nach dem Speichern weiterleiten
+        window.location.href = 'add_verkauf.html';
+      });
+
+      // Löschen
+      document.getElementById('stuebchen-tabelle').addEventListener('click', async function(event) {
+        if (event.target.classList.contains('loesch-button')) {
+          const id = event.target.getAttribute('data-id');
+          if (id && confirm('Wirklich löschen?')) {
+            const { error } = await supabaseClient
+              .from('stuebchen_verkauf')
+              .delete()
+              .eq('id', id);
+            if (error) {
+              alert('Fehler beim Löschen!');
+            } else {
+              ladeStuebchenTabelle();
+            }
+          }
+        }
+      });
+    });
+  </script>
+</body>
+</html>

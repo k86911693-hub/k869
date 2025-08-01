@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Offene Rechnungen</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.0/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    body {
+      background-color: #3a1d45;
+      color: #e9d5f5;
+      font-family: 'Arial', sans-serif;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+    }
+    .navbar {
+      background-color: #5f276e !important;
+      box-shadow: 0 2px 8px #0002;
+    }
+    .navbar-brand img {
+      height: 40px;
+      margin-right: 10px;
+      vertical-align: middle;
+    }
+    .container {
+      max-width: 900px;
+    }
+    .card {
+      background-color: #4b2354;
+      color: #e9d5f5;
+      border: none;
+      box-shadow: 0 2px 8px #0002;
+      transition: transform 0.1s, box-shadow 0.1s;
+    }
+    .card:hover {
+      transform: translateY(-2px) scale(1.01);
+      box-shadow: 0 4px 16px #0003;
+    }
+    .btn-primary {
+      background-color: #a084ca;
+      border: none;
+      transition: background 0.2s;
+    }
+    .btn-primary:hover, .btn-primary:focus {
+      background-color: #8d72b7;
+    }
+    .btn-outline-light {
+      border-color: #e9d5f5;
+      color: #e9d5f5;
+    }
+    .btn-outline-light:hover {
+      background: #a084ca;
+      color: #fff;
+      border-color: #a084ca;
+    }
+    .form-control, .form-select {
+      background-color: #e9d5f5;
+      color: #3a1d45;
+      border: none;
+    }
+    .form-control:focus, .form-select:focus {
+      box-shadow: 0 0 0 0.2rem #a084ca55;
+    }
+    .modal-content {
+      background-color: #4b2354;
+      color: #e9d5f5;
+      border-radius: 1rem;
+      border: none;
+    }
+    .modal-header, .modal-footer {
+      border: none;
+    }
+    .btn-close {
+      filter: invert(1);
+    }
+    h2, h5 {
+      color: #fff;
+      letter-spacing: 1px;
+    }
+    .text-danger {
+      font-weight: bold;
+    }
+    @media (max-width: 600px) {
+      .container { padding: 0 5px; }
+      .navbar-brand img { height: 30px; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg navbar-dark mb-4">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="#">
+        <img src="logo/logo.png" alt="Logo">
+        Offene Rechnungen
+      </a>
+      <div class="ms-auto">
+        <a href="rechnung.html" class="btn btn-outline-light me-2">
+          <i class="fa fa-list"></i> Rechnungsübersicht
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container py-4">
+    <div class="d-flex align-items-center mb-4">
+      <h2 class="me-3 mb-0">
+        <i class="fa fa-file-invoice-dollar"></i> Offene Rechnungen
+      </h2>
+      <span id="gesamtOffen" class="badge rounded-pill bg-success fs-5"></span>
+    </div>
+
+
+    <div id="rechnungenListe"></div>
+  </div>
+
+  <div class="modal fade" id="zahlungModal" tabindex="-1" aria-labelledby="zahlungModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+      <form class="modal-content" id="zahlungForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="zahlungModalLabel">Teilzahlung erfassen</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="zahlungRechnungsnummer">
+          <div class="mb-3">
+            <label for="zahlungBetrag" class="form-label">Betrag (€)</label>
+            <input type="number" min="0.01" step="0.01" class="form-control" id="zahlungBetrag" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-success">Speichern</button>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script type="module">
+import { supabase } from './supabase.js';
+
+// Nur ein Suchfeld mit Autocomplete (datalist) einfügen, doppelte Felder verhindern
+document.addEventListener('DOMContentLoaded', function() {
+  // Entferne ggf. doppelte Filter-Container
+  const alleFilter = document.querySelectorAll('#kundenFilterContainer');
+  if (alleFilter.length > 1) {
+    for (let i = 1; i < alleFilter.length; i++) {
+      alleFilter[i].remove();
+    }
+  }
+  if (!document.getElementById('kundenFilterContainer')) {
+    const filterDiv = document.createElement('div');
+    filterDiv.id = 'kundenFilterContainer';
+    filterDiv.className = 'mb-3';
+    filterDiv.innerHTML = `
+      <div class="input-group">
+        <input type="text" id="kundenFilter" class="form-control" placeholder="Kundenname suchen..." list="kundenVorschlaege" autocomplete="off">
+        <button class="btn btn-outline-secondary" type="button" id="kundenFilterClear" title="Feld leeren" onclick="window.kundenFilterLeeren && window.kundenFilterLeeren()">Leeren</button>
+      </div>
+      <datalist id="kundenVorschlaege"></datalist>
+    `;
+// Hilfsfunktion: Zeige alle Kunden, wenn das Feld geleert wird (z.B. bei Klick ins Feld)
+function zeigAlleKunden() {
+  const filter = document.getElementById('kundenFilter');
+  if (filter) {
+    filter.value = '';
+    zeigeGefilterteRechnungen();
+  }
+}
+
+// Globale Funktion für den Leeren-Button
+window.kundenFilterLeeren = function() {
+  const filter = document.getElementById('kundenFilter');
+  if (filter) {
+    filter.value = '';
+    // Trigger input-Event, damit Filterung sicher reagiert
+    const event = new Event('input', { bubbles: true });
+    filter.dispatchEvent(event);
+    filter.focus();
+  }
+};
+    const liste = document.getElementById('rechnungenListe');
+    if (liste && liste.parentNode) {
+      liste.parentNode.insertBefore(filterDiv, liste);
+    }
+  }
+});
+
+let globalRechnungen = null;
+let globalAnzeigenamenMap = null;
+
+async function ladeOffeneRechnungen() {
+  // Rechnungen laden
+  const { data: rechnungen, error } = await supabase
+    .from('rechnungen')
+    .select('rechnungsnummer, datum, kunde, betrag, betrag_offen, status')
+    .in('status', ['offen', 'teilweise'])
+    .order('kunde', { ascending: true })
+    .order('datum', { ascending: true });
+
+  if (error) {
+    console.error('Fehler beim Laden:', error);
+    return;
+  }
+
+  // Anzeigenamen aus Kundentabelle holen
+  const kundenIds = [...new Set((rechnungen ?? []).map(r => r.kunde).filter(Boolean))];
+  let anzeigenamenMap = {};
+  if (kundenIds.length > 0) {
+    const { data: kunden, error: kundenError } = await supabase
+      .from('kunden')
+      .select('namefb, anzeigename')
+      .in('namefb', kundenIds);
+
+    if (!kundenError && kunden) {
+      kunden.forEach(k => {
+        anzeigenamenMap[k.namefb] = k.anzeigename || k.namefb;
+      });
+    }
+  }
+
+  // Für Filterfunktion global speichern
+  globalRechnungen = rechnungen;
+  globalAnzeigenamenMap = anzeigenamenMap;
+
+  // Vorschlagsliste für Kunden aktualisieren
+  const datalist = document.getElementById('kundenVorschlaege');
+  if (datalist) {
+    datalist.innerHTML = '';
+    Object.values(anzeigenamenMap).forEach(name => {
+      const option = document.createElement('option');
+      option.value = name;
+      datalist.appendChild(option);
+    });
+  }
+
+  zeigeGefilterteRechnungen();
+}
+
+function zeigeGefilterteRechnungen() {
+  const rechnungen = globalRechnungen || [];
+  const anzeigenamenMap = globalAnzeigenamenMap || {};
+  const filter = (document.getElementById('kundenFilter')?.value || '').trim().toLowerCase();
+
+  // Gesamtsumme aller offenen Rechnungen berechnen
+  let gesamtOffen = 0;
+  for (const r of rechnungen) {
+    if (!isNaN(Number(r.betrag_offen))) {
+      gesamtOffen += Number(r.betrag_offen);
+    }
+  }
+  const gesamtOffenBadge = document.getElementById('gesamtOffen');
+  if (gesamtOffenBadge) {
+    gesamtOffenBadge.textContent = `Gesamt: ${gesamtOffen.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}`;
+  }
+
+  // Anzeige vorbereiten
+  const liste = document.getElementById('rechnungenListe');
+  liste.innerHTML = '';
+
+  if (!rechnungen || rechnungen.length === 0) {
+    liste.innerHTML = '<div class="alert alert-info">Keine offenen Rechnungen gefunden.</div>';
+    return;
+  }
+
+  // Nach Kunde gruppieren
+  const gruppiert = {};
+  for (const r of rechnungen) {
+    if (!gruppiert[r.kunde]) gruppiert[r.kunde] = [];
+    gruppiert[r.kunde].push(r);
+  }
+
+  let kundenGefunden = false;
+  for (const kunde in gruppiert) {
+    const anzeigename = anzeigenamenMap[kunde] || kunde;
+    // Wenn ein Filter gesetzt ist, dann nur exakte Auswahl anzeigen (wie aus Vorschlagsliste)
+    if (filter && filter.length > 0) {
+      if (anzeigename.toLowerCase() !== filter) continue;
+    }
+    kundenGefunden = true;
+    const summeOffen = gruppiert[kunde].reduce(
+      (sum, r) => sum + (!isNaN(Number(r.betrag_offen)) ? Number(r.betrag_offen) : 0),
+      0
+    );
+
+    const kartenHeader = document.createElement('div');
+    kartenHeader.innerHTML = `<h5 class="mt-4">${anzeigename} <span class="badge bg-danger ms-2">Offen: ${summeOffen.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}</span></h5>`;
+    liste.appendChild(kartenHeader);
+
+    for (const r of gruppiert[kunde]) {
+      const card = document.createElement('div');
+      card.className = 'card mb-2';
+      const offen = !isNaN(Number(r.betrag_offen))
+        ? Number(r.betrag_offen).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })
+        : '-';
+      card.innerHTML = `
+        <div class="card-body d-flex justify-content-between align-items-center">
+          <div>
+            <strong>Rechnung:</strong> ${r.rechnungsnummer}<br>
+            <strong>Datum:</strong> ${r.datum ? new Date(r.datum).toLocaleDateString() : '-'}<br>
+            <strong>Betrag:</strong> ${
+              !isNaN(Number(r.betrag))
+                ? Number(r.betrag).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })
+                : '-'
+            }<br>
+            <strong>Offen:</strong> <span class="text-danger">${offen}</span><br>
+            <strong>Status:</strong> ${r.status}<br>
+            <button class="btn btn-warning btn-sm mt-2" onclick="entferneVersand('${r.rechnungsnummer}')">Versand entfernen</button>
+          </div>
+          <div>
+            <button class="btn btn-info me-2" onclick="zeigeZahlungsModal('${r.rechnungsnummer}', ${r.betrag_offen})">
+              Zahlung
+            </button>
+            <button class="btn btn-success me-2" onclick="markiereAlsBezahlt('${r.rechnungsnummer}')">
+              Bezahlt
+            </button>
+            <button class="btn btn-danger me-2" onclick="storniereRechnung('${r.rechnungsnummer}')">
+              Stornieren
+            </button>
+            <button class="btn btn-outline-danger" onclick="loescheRechnung('${r.rechnungsnummer}')">
+              Löschen
+            </button>
+          </div>
+        </div>
+      `;
+      liste.appendChild(card);
+    }
+  }
+  if (!kundenGefunden) {
+    liste.innerHTML = '<div class="alert alert-warning">Kein Kunde gefunden.</div>';
+  }
+}
+
+// Rechnung als bezahlt markieren
+async function markiereAlsBezahlt(rechnungsnummer) {
+  if (!confirm('Soll diese Rechnung wirklich als bezahlt markiert werden?')) return;
+
+  const { data: rechnung, error } = await supabase
+    .from('rechnungen')
+    .select('id')
+    .eq('rechnungsnummer', rechnungsnummer)
+    .single();
+
+  if (error || !rechnung) {
+    alert('Rechnung nicht gefunden!');
+    return;
+  }
+
+  // Verkäufe mit dieser Rechnungsnummer holen
+  const { data: verkaeufe, error: verkaufError } = await supabase
+    .from('verkauf')
+    .select('*')
+    .eq('rechnungsnummer', rechnungsnummer);
+  if (verkaufError) {
+    alert('Fehler beim Laden der Verkäufe!');
+    return;
+  }
+
+  // Verkäufe in Tabelle 'bezahlt' verschieben
+  if (verkaeufe && verkaeufe.length > 0) {
+    // Optional: bezahlt_am setzen
+    const heute = new Date().toISOString().split('T')[0];
+    const bezahltEintraege = verkaeufe.map(v => ({
+      ...v,
+      bezahlt_am: heute
+    }));
+    const { error: insertError } = await supabase
+      .from('bezahlt')
+      .insert(bezahltEintraege);
+    if (insertError) {
+      alert('Fehler beim Verschieben in die Tabelle bezahlt!');
+      return;
+    }
+    // Verkäufe aus 'verkauf' löschen
+    const verkaufIds = verkaeufe.map(v => v.id);
+    if (verkaufIds.length > 0) {
+      const { error: deleteError } = await supabase
+        .from('verkauf')
+        .delete()
+        .in('id', verkaufIds);
+      if (deleteError) {
+        alert('Fehler beim Löschen der Verkäufe!');
+        return;
+      }
+    }
+  }
+
+  // Rechnung als bezahlt markieren
+  const heute = new Date().toISOString().split('T')[0];
+  const { error: updateError } = await supabase
+    .from('rechnungen')
+    .update({ status: 'bezahlt', betrag_offen: 0, bezahlt_am: heute })
+    .eq('id', rechnung.id);
+
+  if (updateError) {
+    alert('Fehler beim Abschließen der Rechnung!');
+    return;
+  }
+  ladeOffeneRechnungen();
+}
+window.markiereAlsBezahlt = markiereAlsBezahlt;
+
+// Rechnung stornieren
+async function storniereRechnung(rechnungsnummer) {
+  if (!confirm('Soll diese Rechnung wirklich storniert werden?')) return;
+
+
+  // Grund abfragen
+  let grund = prompt('Bitte geben Sie den Stornogrund ein:', 'Rechnung storniert');
+  if (grund === null) return; // Abbruch
+  grund = grund.trim();
+  if (!grund) grund = 'Rechnung storniert';
+
+  // Alle Verkäufe mit dieser Rechnungsnummer holen
+  const { data: verkaeufe, error: verkaufError } = await supabase
+    .from('verkauf')
+    .select('*')
+    .eq('rechnungsnummer', rechnungsnummer);
+  console.log('Storno: gefundene Verkäufe:', verkaeufe, 'Fehler:', verkaufError);
+  if (verkaufError) {
+    alert('Fehler beim Laden der Verkäufe für Storno!');
+    return;
+  }
+
+  // Verkäufe in storno kopieren
+  if (verkaeufe && verkaeufe.length > 0) {
+    const stornoEintraege = verkaeufe.map(v => ({
+      namefb: v.namefb,
+      artikel: v.artikel,
+      preis: v.preis,
+      datum: v.datum,
+      preis_kommission: v.preis_kommission,
+      kommissionsnummer: v.kommissionsnummer,
+      menge: v.menge,
+      rechnungsnummer: v.rechnungsnummer,
+      kunde_id: v.kunde_id,
+      erstellt_von: v.erstellt_von,
+      storniert_am: new Date().toISOString().split('T')[0],
+      storno_grund: grund
+    }));
+    console.log('Storno: Einträge, die eingefügt werden:', stornoEintraege);
+    const { error: stornoError, data: stornoData } = await supabase
+      .from('storno')
+      .insert(stornoEintraege)
+      .select();
+    console.log('Storno: Insert storno Ergebnis:', stornoData, stornoError);
+    if (stornoError) {
+      alert('Fehler beim Einfügen in die Storno-Tabelle!');
+      return;
+    }
+    // Verkäufe löschen
+    const verkaufIds = verkaeufe.map(v => v.id);
+    if (verkaufIds.length > 0) {
+      const { error: deleteError, data: deleteData } = await supabase
+        .from('verkauf')
+        .delete()
+        .in('id', verkaufIds)
+        .select();
+      console.log('Storno: Delete verkauf Ergebnis:', deleteData, deleteError);
+      if (deleteError) {
+        alert('Fehler beim Löschen der Verkäufe nach Storno!');
+        return;
+      }
+    }
+  } else {
+    console.log('Storno: Keine Verkäufe gefunden, nichts zu verschieben.');
+  }
+
+  // Rechnung als storniert markieren und Stornogrund speichern
+  const { error } = await supabase
+    .from('rechnungen')
+    .update({ status: 'storniert', storno_grund: grund })
+    .eq('rechnungsnummer', rechnungsnummer);
+
+  if (error) {
+    alert('Fehler beim Stornieren der Rechnung!');
+    return;
+  }
+  ladeOffeneRechnungen();
+}
+window.storniereRechnung = storniereRechnung;
+
+// Rechnung löschen (jetzt: in Archiv verschieben mit Grund)
+async function loescheRechnung(rechnungsnummer) {
+  if (!confirm('Soll diese Rechnung wirklich unwiderruflich gelöscht werden?')) return;
+
+  // Vorgefertigte Gründe
+  const gruende = [
+    'Falscher Zeitraum',
+    'Gutschrift fehlt',
+    'Versand fehlt',
+    'Anderer Grund'
+  ];
+  let grund = prompt(
+    'Bitte wählen Sie den Löschgrund:\n' +
+    gruende.map((g, i) => `${i + 1}. ${g}`).join('\n') +
+    '\n\nGeben Sie die Nummer ein (1-4):',
+    '1'
+  );
+  if (grund === null) return; // Abbruch
+
+  grund = grund.trim();
+  let ausgewaehlterGrund = gruende[parseInt(grund, 10) - 1];
+  if (!ausgewaehlterGrund) ausgewaehlterGrund = gruende[0];
+
+  if (ausgewaehlterGrund === 'Anderer Grund') {
+    let eigenerGrund = prompt('Bitte geben Sie den individuellen Löschgrund ein:', '');
+    if (eigenerGrund === null) return;
+    eigenerGrund = eigenerGrund.trim();
+    if (eigenerGrund) {
+      ausgewaehlterGrund = eigenerGrund;
+    }
+  }
+
+  // Hole die Rechnung
+  const { data: rechnung, error } = await supabase
+    .from('rechnungen')
+    .select('*')
+    .eq('rechnungsnummer', rechnungsnummer)
+    .single();
+
+  if (error || !rechnung) {
+    alert('Rechnung nicht gefunden!');
+    return;
+  }
+
+
+  // Nur erlaubte Felder für das Archiv übernehmen
+  const archivEintrag = {
+    rechnungsnummer: rechnung.rechnungsnummer,
+    kunde: rechnung.kunde,
+    betrag: rechnung.betrag,
+    datum: rechnung.datum,
+    erstellt_am: rechnung.erstellt_am,
+    aktualisiert_am: rechnung.aktualisiert_am,
+    gutschrift: rechnung.gutschrift,
+    versand: rechnung.versand,
+    gesamtbetrag: rechnung.gesamtbetrag,
+    // gutschrift - nr: rechnung['gutschrift - nr'], // falls Feldname mit Leerzeichen, ggf. anpassen
+    bearbeitbar: rechnung.bearbeitbar,
+    laufende_nummer: rechnung.laufende_nummer,
+    betrag_offen: rechnung.betrag_offen,
+    status: rechnung.status,
+    bezahlt_am: rechnung.bezahlt_am,
+    loeschgrund: ausgewaehlterGrund
+  };
+  // id nicht übernehmen, falls Archiv eigene PK hat
+
+  const { error: archivError } = await supabase
+    .from('rechnungen_archiv')
+    .insert([archivEintrag]);
+
+  if (archivError) {
+    alert('Fehler beim Verschieben ins Archiv!');
+    return;
+  }
+
+  // Aus rechnungen löschen
+  const { error: deleteError } = await supabase
+    .from('rechnungen')
+    .delete()
+    .eq('rechnungsnummer', rechnungsnummer);
+
+  if (deleteError) {
+    alert('Fehler beim Löschen der Rechnung!');
+    return;
+  }
+
+  ladeOffeneRechnungen();
+}
+window.loescheRechnung = loescheRechnung;
+
+// Zahlungsmodal anzeigen
+window.zeigeZahlungsModal = function(rechnungsnummer, betragOffen) {
+  document.getElementById('zahlungRechnungsnummer').value = rechnungsnummer;
+  document.getElementById('zahlungBetrag').value = '';
+  document.getElementById('zahlungBetrag').max = betragOffen;
+  const modal = new bootstrap.Modal(document.getElementById('zahlungModal'));
+  modal.show();
+};
+
+document.getElementById('zahlungForm').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const rechnungsnummer = document.getElementById('zahlungRechnungsnummer').value;
+  const betrag = parseFloat(document.getElementById('zahlungBetrag').value.replace(',', '.'));
+  if (!betrag || betrag <= 0) {
+    alert('Bitte einen gültigen Betrag eingeben.');
+    return;
+  }
+
+  // Lade aktuelle Rechnung
+  const { data: rechnung, error } = await supabase
+    .from('rechnungen')
+    .select('id, betrag_offen, kunde')
+    .eq('rechnungsnummer', rechnungsnummer)
+    .single();
+
+  if (error || !rechnung) {
+    alert('Rechnung nicht gefunden!');
+    return;
+  }
+
+  let neuerOffen = Number(rechnung.betrag_offen) - betrag;
+  let neuerStatus = neuerOffen <= 0.01 ? 'bezahlt' : 'teilweise';
+  if (neuerOffen < 0) neuerOffen = 0;
+
+  // 1. Teilzahlung speichern
+  const { error: updateError } = await supabase
+    .from('rechnungen')
+    .update({ betrag_offen: neuerOffen, status: neuerStatus })
+    .eq('id', rechnung.id);
+
+  if (updateError) {
+    alert('Fehler beim Speichern der Teilzahlung!');
+    return;
+  }
+
+  // 2. Zahlung in Tabelle "zahlungen" speichern
+  const eingeben_von = (window.sessionUser && window.sessionUser.username) || 'unbekannt';
+
+  // rechnungsnummer als Text speichern (wie in rechnungen)
+  const rechnungsnummerTxt = rechnungsnummer;
+
+
+  // Kunden-ID aus Tabelle 'kunden' anhand von rechnung.kunde (namefb) holen
+  let kundeIdNum = null;
+  if (typeof rechnung.kunde === 'string') {
+    const { data: kundenData, error: kundenError } = await supabase
+      .from('kunden')
+      .select('id')
+      .eq('namefb', rechnung.kunde)
+      .single();
+    if (kundenError || !kundenData) {
+      alert('Kunden-ID konnte nicht gefunden werden!');
+      console.error('Kunden-ID Lookup Error:', kundenError, rechnung.kunde);
+      return;
+    }
+    kundeIdNum = kundenData.id;
+  } else if (typeof rechnung.kunde === 'number') {
+    kundeIdNum = rechnung.kunde;
+  }
+
+  // Debug-Ausgabe für alle Felder und Typen
+  console.log('Zahlung Insert Werte:', {
+    rechnungsnummer: rechnungsnummerTxt, kunde_id: kundeIdNum, betrag, eingeben_von,
+    typen: {
+      rechnungsnummer: typeof rechnungsnummerTxt,
+      kunde_id: typeof kundeIdNum,
+      betrag: typeof betrag,
+      eingeben_von: typeof eingeben_von
+    }
+  });
+
+  const zahlungObj = {
+    rechnungsnummer: rechnungsnummerTxt,
+    kunde_id: kundeIdNum,
+    betrag: betrag,
+    eingeben_von: eingeben_von
+    // datum wird automatisch von der DB gesetzt
+  };
+  const { error: zahlungError } = await supabase
+    .from('zahlungen')
+    .insert([zahlungObj]);
+
+  if (zahlungError) {
+    alert('Fehler beim Speichern der Zahlung in der Zahlungen-Tabelle!');
+    console.error('Zahlung Insert Error:', zahlungError, zahlungObj);
+    return;
+  }
+
+  bootstrap.Modal.getInstance(document.getElementById('zahlungModal')).hide();
+  ladeOffeneRechnungen();
+});
+
+// Versand entfernen
+async function entferneVersand(rechnungsnummer) {
+  if (!confirm('Soll der Versand für diese Rechnung wirklich entfernt werden?')) return;
+
+  // Hole die Rechnung inkl. Versandbetrag und betrag_offen
+  const { data: rechnung, error } = await supabase
+    .from('rechnungen')
+    .select('id, versand, betrag_offen')
+    .eq('rechnungsnummer', rechnungsnummer)
+    .single();
+
+  if (error || !rechnung) {
+    alert('Rechnung nicht gefunden!');
+    return;
+  }
+
+  // Versandbetrag abziehen, falls vorhanden und Zahl
+  let neuerOffen = Number(rechnung.betrag_offen);
+  if (!isNaN(Number(rechnung.versand)) && Number(rechnung.versand) > 0) {
+    neuerOffen -= Number(rechnung.versand);
+    if (neuerOffen < 0) neuerOffen = 0;
+  }
+
+  // Setze Versand auf null und aktualisiere betrag_offen
+  const { error: updateError } = await supabase
+    .from('rechnungen')
+    .update({ versand: null, betrag_offen: neuerOffen })
+    .eq('id', rechnung.id);
+
+  if (updateError) {
+    alert('Fehler beim Entfernen des Versands!');
+    return;
+  }
+
+  // ZUSATZ: Lösche zugehörigen Hermes-Label-Eintrag
+  const { error: labelError } = await supabase
+    .from('hermes_labeldaten')
+    .delete()
+    .eq('rechnungsnummer', rechnungsnummer);
+
+  if (labelError) {
+    alert('Fehler beim Löschen des Hermes-Labels!');
+    return;
+  }
+
+  ladeOffeneRechnungen();
+}
+window.entferneVersand = entferneVersand;
+
+// Filter-Listener (nur einmalig, nach DOMContentLoaded)
+document.addEventListener('DOMContentLoaded', function() {
+  setTimeout(function() {
+    const filter = document.getElementById('kundenFilter');
+    if (filter && !filter.dataset.listener) {
+      filter.addEventListener('input', function() {
+        zeigeGefilterteRechnungen();
+      });
+      filter.dataset.listener = '1';
+    }
+  }, 0);
+});
+
+// Initial laden
+document.addEventListener('DOMContentLoaded', ladeOffeneRechnungen);
+  </script>
+</body>
+</html>

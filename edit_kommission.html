@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kommission bearbeiten</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #3a1d45;
+            color: #e9d5f5;
+            font-family: 'Arial', sans-serif;
+            animation: fadeIn 1s;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .navbar {
+            background-color: #6a317c;
+        }
+        .navbar a {
+            color: #e9d5f5 !important;
+        }
+        .navbar a:hover {
+            color: #cda6e0 !important;
+        }
+        footer {
+            background-color: #6a317c;
+            color: #e9d5f5;
+            text-align: center;
+            padding: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <span class="navbar-brand"><i class="fas fa-edit"></i> Kommission bearbeiten</span>
+            <div class="ms-auto">
+                <a href="kommission.html" class="btn btn-outline-light me-2">Zurück</a>
+                <span id="online-indicator" class="ms-3"></span>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <div class="text-center mb-4">
+            <h1>Kommission bearbeiten</h1>
+        </div>
+
+        <form id="edit-kommission-form" class="bg-light p-4 rounded">
+            <div class="mb-3">
+                <label for="kommissionsnummer" class="form-label">Kommissionsnummer</label>
+                <input type="text" id="kommissionsnummer" name="kommissionsnummer" class="form-control" required>
+            </div>
+            <div class="mb-3">
+                <label for="name" class="form-label">Name</label>
+                <input type="text" class="form-control" id="name" placeholder="Name eingeben">
+            </div>
+            <div class="mb-3">
+                <label for="nachname" class="form-label">Nachname</label>
+                <input type="text" class="form-control" id="nachname" placeholder="Nachname eingeben">
+            </div>
+            <div class="mb-3">
+                <label for="straße" class="form-label">Straße</label>
+                <input type="text" class="form-control" id="straße" placeholder="Straße eingeben">
+            </div>
+            <div class="mb-3">
+                <label for="hausnummer" class="form-label">Hausnummer</label>
+                <input type="text" class="form-control" id="hausnummer" placeholder="Hausnummer eingeben">
+            </div>
+            <div class="mb-3">
+                <label for="postleitzahl" class="form-label">Postleitzahl</label>
+                <input type="text" class="form-control" id="postleitzahl" placeholder="Postleitzahl eingeben">
+            </div>
+            <div class="mb-3">
+                <label for="ort" class="form-label">Ort</label>
+                <input type="text" class="form-control" id="ort" placeholder="Ort eingeben">
+            </div>
+            <div class="mb-3">
+                <label for="telefonnummer" class="form-label">Telefonnummer</label>
+                <input type="text" class="form-control" id="telefonnummer" placeholder="Telefonnummer eingeben">
+            </div>
+            <div class="mb-3">
+                <label for="email" class="form-label">E-Mail</label>
+                <input type="email" class="form-control" id="email" placeholder="E-Mail eingeben">
+            </div>
+            <div class="mb-3">
+                <label for="prozentsatz" class="form-label">Prozentsatz</label>
+                <input type="number" class="form-control" id="prozentsatz" placeholder="Prozentsatz eingeben">
+            </div>
+            <div class="mb-3">
+                <label for="info" class="form-label">Info</label>
+                <textarea class="form-control" id="info" placeholder="Zusätzliche Informationen eingeben"></textarea>
+            </div>
+            <button type="submit" class="btn btn-success w-100">Speichern</button>
+        </form>
+
+        <div class="mt-4">
+            <a href="edit_kommission.html?nummer=113" class="btn btn-warning btn-sm me-2">Bearbeiten</a>
+        </div>
+    </div>
+
+    <footer class="mt-auto">
+        <div class="container">
+            <p>&copy; 2025 Kommissionsverwaltung. Alle Rechte vorbehalten.</p>
+        </div>
+    </footer>
+
+    <!-- JavaScript-Datei einbinden -->
+    <script src="./edit_kommission.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+    <script>
+      // Online/Offline-Indikator
+      function updateOnlineIndicator() {
+        const el = document.getElementById('online-indicator');
+        if (!el) return;
+        if (navigator.onLine) {
+          el.innerHTML = '<span style="color:#7fff7f;font-weight:bold;"><i class="fa fa-wifi"></i> Online</span>';
+        } else {
+          el.innerHTML = '<span style="color:#ff7675;font-weight:bold;"><i class="fa fa-plug"></i> Offline</span>';
+        }
+      }
+      window.addEventListener('online', updateOnlineIndicator);
+      window.addEventListener('offline', updateOnlineIndicator);
+      updateOnlineIndicator();
+      // Supabase Init
+      const supabaseUrl = 'https://mibyeyujimmgucfgashg.supabase.co';
+      const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pYnlleXVqaW1tZ3VjZmdhc2hnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NTU2NzU2MiwiZXhwIjoyMDYxMTQzNTYyfQ.g0cUyzQcmuZ9lLjRnag5wawi0qp_Y9KoZMHSC2864YY';
+      window.supabase = supabase.createClient(supabaseUrl, supabaseKey);
+    </script>
+</body>
+</html>

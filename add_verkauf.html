@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <!-- WICHTIG: In add_verkauf.js überall window.idbProm für IndexedDB verwenden! Niemals direkt indexedDB.open('verkaufAppDB', 2) oder eine feste Version kleiner 7! Sonst gibt es VersionError. -->
+    <script>
+    // Zentrale IndexedDB-Hilfsfunktion für alle Module (wie in gutschrift.html)
+    // Immer diese Funktion verwenden, um VersionError zu vermeiden!
+    window.idbProm = function(storeName) {
+      return new Promise((resolve, reject) => {
+        let existierendeVersion = 1;
+        const checkReq = indexedDB.open('verkaufAppDB');
+        let checked = false;
+        checkReq.onsuccess = () => {
+          if (!checked) {
+            checked = true;
+            existierendeVersion = checkReq.result.version;
+            checkReq.result.close();
+            openMitVersion(existierendeVersion);
+          }
+        };
+        checkReq.onupgradeneeded = (e) => {
+          existierendeVersion = e.newVersion;
+          checkReq.result.close();
+          openMitVersion(existierendeVersion);
+        };
+        checkReq.onerror = () => {
+          reject(checkReq.error);
+        };
+        function openMitVersion(version) {
+          const open = indexedDB.open('verkaufAppDB', version < 7 ? 7 : version);
+          open.onupgradeneeded = () => {
+            const db = open.result;
+            if (!db.objectStoreNames.contains('gutschrift')) db.createObjectStore('gutschrift');
+            if (!db.objectStoreNames.contains('pending_gutschrift_add')) db.createObjectStore('pending_gutschrift_add', { autoIncrement: true });
+            if (!db.objectStoreNames.contains('pending_gutschrift_update')) db.createObjectStore('pending_gutschrift_update', { autoIncrement: true });
+            if (!db.objectStoreNames.contains('pending_gutschrift_delete')) db.createObjectStore('pending_gutschrift_delete', { autoIncrement: true });
+            if (!db.objectStoreNames.contains('kundenCache')) db.createObjectStore('kundenCache', { autoIncrement: true });
+            if (!db.objectStoreNames.contains('kundenQueue')) db.createObjectStore('kundenQueue', { autoIncrement: true });
+          };
+          open.onsuccess = () => {
+            const db = open.result;
+            if (!db.objectStoreNames.contains(storeName)) {
+              // Upgrade erzwingen
+              const nextVersion = db.version + 1;
+              db.close();
+              const req2 = indexedDB.open('verkaufAppDB', nextVersion);
+              req2.onupgradeneeded = () => {
+                const db2 = req2.result;
+                if (!db2.objectStoreNames.contains(storeName)) db2.createObjectStore(storeName, { autoIncrement: true });
+              };
+              req2.onsuccess = () => resolve(req2.result);
+              req2.onerror = () => reject(req2.error);
+              return;
+            }
+            resolve(db);
+          };
+          open.onerror = () => reject(open.error);
+        }
+      });
+    };
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neuer Verkauf</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #3a1d45;
+            color: #e9d5f5;
+            font-family: 'Arial', sans-serif;
+            animation: fadeIn 1s;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .navbar {
+            background-color: #6a317c;
+        }
+        .navbar a {
+            color: #e9d5f5 !important;
+        }
+        .navbar a:hover {
+            color: #cda6e0 !important;
+        }
+        .btn-primary {
+            background-color: #8e44ad;
+            border: none;
+        }
+        .btn-primary:hover {
+            background-color: #6a317c;
+        }
+        footer {
+            background-color: #6a317c;
+            color: #e9d5f5;
+            text-align: center;
+            padding: 15px 0;
+        }
+        h1 {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #e9d5f5;
+        }
+        .list-group-item.active {
+            background-color: #6a317c;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid d-flex justify-content-between align-items-center">
+            <span class="navbar-brand"><i class="fas fa-users"></i> Neuer Verkauf</span>
+            <div class="ms-auto d-flex align-items-center">
+                <a href="verkauf.html" class="btn btn-outline-light me-2">Verkaufsverwaltung</a>
+                <button type="submit" form="verkauf-form" class="btn btn-primary">Speichern</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <div class="row">
+            <!-- Linke Spalte: Eingabeformular -->
+            <div class="col-md-4">
+                <form id="verkauf-form">
+                    <div class="mb-3">
+                        <label for="datum" class="form-label">Datum</label>
+                        <input type="date" id="datum" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="kundensuche" class="form-label">NameFB</label>
+                        <input type="text" id="kundensuche" class="form-control" placeholder="Kunden suchen (NameFB)" autocomplete="off">
+                        <ul id="vorschlaege" class="list-group mt-2" style="display: none; position: absolute; z-index: 1000; width: 100%;"></ul>
+                    </div>
+                    <!-- Autocomplete-Feld für NameFB (nur sichtbar, wenn "Ein Kunde" ausgewählt ist) -->
+                    <div id="kunde-container" style="display:none;">
+                        <label for="namefb" class="form-label">Kundenname</label>
+                        <input id="namefb" type="text" autocomplete="off" class="form-control" placeholder="Kundenname">
+                        <ul id="namefb-suggestions" class="list-group" style="position:absolute; z-index:10; display:none;"></ul>
+                    </div>
+                    <div class="mb-3">
+                        <label for="preis" class="form-label">Preis</label>
+                        <input type="number" id="preis" class="form-control" placeholder="Preis eingeben" step="0.01" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="artikel" class="form-label">Artikel</label>
+                        <input type="text" id="artikel" class="form-control" placeholder="Artikel eingeben" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="kommissionsnummer" class="form-label">Kommissionsnummer</label>
+                        <input type="text" id="kommissionsnummer" class="form-control" placeholder="Kommissionsnummer eingeben" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="preis_kommission" class="form-label">Preis Kommission</label>
+                        <input type="number" id="preis_kommission" class="form-control" placeholder="Preis Kommission eingeben" step="0.01" required>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Rechte Spalte: Tabelle der Verkäufe -->
+            <div class="col-md-8">
+                <h2>
+                    Aktuelle Verkäufe 
+                    <span id="anzahl-verkaeufe" class="badge bg-secondary">0</span>
+                    <span id="summe-preise" class="badge bg-success ms-2">0,00&nbsp;€</span>
+                </h2>
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>Datum</th>
+                            <th>NameFB</th>
+                            <th>Preis</th>
+                            <th>Artikel</th>
+                            <th>Kommissionsnummer</th>
+                            <th>Preis Kommission</th>
+                            <th>Aktionen</th>
+                        </tr>
+                    </thead>
+                    <tbody id="verkauf-tabelle">
+                        <!-- Verkäufe werden hier dynamisch hinzugefügt -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <footer class="mt-auto">
+        <div class="container">
+            <p>&copy; 2025 Kundenverwaltung. Alle Rechte vorbehalten.</p>
+        </div>
+    </footer>
+
+    <script src="add_verkauf.js" type="module"></script>
+    <script>
+    // ...
+    </script>
+    <script>
+        // Diese Funktion wird aufgerufen, wenn der Verkauf erfolgreich hinzugefügt wurde
+        function verkaufHinzugefügt() {
+            // Formular zurücksetzen
+            document.getElementById('verkauf-form').reset();
+            // Tabelle aktualisieren
+            ladeVerkaeufe();
+            ladeUmsaetze();
+            ladeTopKunden();
+            ladeJahresumsatz();
+            ladeTagesUmsatz();
+            ladeMonatsumsatz();
+            // window.location.reload();   <-- Diese Zeile darf NICHT stehen!
+        }
+    </script>
+    <!-- jsPDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- jsPDF-AutoTable -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+</body>
+</html>

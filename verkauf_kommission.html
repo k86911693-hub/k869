@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Michis Kommiliste</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    /* Farben in diesem Design:
+    body-Hintergrund: #3a1d45 (dunkles Violett)
+    Textfarbe (body): #e9d5f5 (helles Flieder/Lila)
+    Navbar-Hintergrund: #6a317c (kräftiges Lila)
+    Navbar-Text: #e9d5f5 (helles Flieder/Lila)
+    Navbar-Link-Hover: #cda6e0 (helles Lila)
+    Tabellenhintergrund: #fff (Weiß)
+    Tabellenkopf-Hintergrund: #f1f3f6 (sehr helles Grau)
+    Tabellenkopf-Text: #222 (fast Schwarz)
+    Input-Border: #b0b0b0 (mittelgrau)
+    Input-Focus-Border: #007bff (kräftiges Blau)
+    Input-Focus-Hintergrund: #f8f9fa (sehr helles Grau)
+    Button (Speichern): #8e44ad (kräftiges Lila)
+    Button (Speichern Hover): #6a317c (kräftiges Lila, wie Navbar)
+    Button (Löschen): #dc3545 (kräftiges Rot)
+    Button (Löschen Hover): #b52a37 (dunkleres Rot)
+    Tabellenzellen (tbody): #000 (Schwarz)
+
+    Übersicht als Liste:
+    #3a1d45
+    #e9d5f5
+    #6a317c
+    #cda6e0
+    #fff
+    #f1f3f6
+    #222
+    #b0b0b0
+    #007bff
+    #f8f9fa
+    #8e44ad
+    #dc3545
+    #b52a37
+    #000
+
+    Fazit:
+    Du verwendest verschiedene Violett-/Lila-Töne, Weiß, Grau, Blau, Rot und Schwarz.
+    */
+    body {
+      font-family: system-ui, Arial, sans-serif;
+      background: #3a1d45;
+      margin: 0;
+      padding: 0;
+      color: #e9d5f5;
+    }
+    .navbar {
+      width: 100%;
+      background: #6a317c;
+      color: #e9d5f5;
+      padding: 1rem 1.5rem;
+      margin-bottom: 2rem;
+      border-radius: 0 0 0.7rem 0.7rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-sizing: border-box;
+    }
+    .navbar .nav-title {
+      font-size: 1.2rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .navbar .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.2rem;
+    }
+    .navbar .nav-links a {
+      color: #e9d5f5;
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 0.2s;
+      font-size: 1rem;
+      white-space: nowrap;
+    }
+    .navbar .nav-links a:hover {
+      color: #cda6e0;
+      text-decoration: underline;
+    }
+    @media (max-width: 700px) {
+      .navbar {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 1rem 0.7rem;
+      }
+      .navbar .nav-links {
+        gap: 0.8rem;
+        margin-top: 0.5rem;
+      }
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 2rem 1rem;
+      box-sizing: border-box;
+    }
+    .verkauf-eingabe-tabelle {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      margin-bottom: 1.5rem;
+      background: #fff;
+      border-radius: 0.7rem 0.7rem 0 0;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+    .verkauf-eingabe-tabelle th, .verkauf-eingabe-tabelle td {
+      padding: 0.3rem 0.5rem;
+      text-align: left;
+    }
+    .verkauf-eingabe-tabelle th {
+      font-weight: 600;
+      color: #222;
+      background: #f1f3f6;
+    }
+    .verkauf-eingabe-tabelle input.form-control {
+      width: 100%;
+      min-width: 0;
+      border: 1.5px solid #b0b0b0;
+      border-radius: 0.5rem;
+      padding: 0.5rem 0.9rem;
+      background: #fff;
+      color: #222;
+      font-size: 1rem;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      box-sizing: border-box;
+    }
+    .verkauf-eingabe-tabelle input.form-control:focus {
+      border-color: #007bff;
+      outline: none;
+      box-shadow: 0 0 0 0.13rem rgba(0,123,255,.13);
+      background: #f8f9fa;
+    }
+    .verkauf-eingabe-tabelle button {
+      width: 100%;
+      border-radius: 0.5rem;
+      border: none;
+      background: #8e44ad;
+      color: #fff;
+      font-weight: 500;
+      font-size: 1rem;
+      padding: 0.5rem 0;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .verkauf-eingabe-tabelle button:hover {
+      background: #6a317c;
+    }
+    /* Pfeile bei number entfernen */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+    .table-striped tbody tr:nth-child(odd) {
+      background: #f8f9fa;
+    }
+    .table-striped tbody tr:nth-child(even) {
+      background: #fff;
+    }
+    .btn-danger {
+      background: #dc3545;
+      color: #fff;
+      border: none;
+      border-radius: 0.3rem;
+      padding: 0.3rem 0.7rem;
+      cursor: pointer;
+      font-size: 0.95rem;
+      transition: background 0.2s;
+    }
+    .btn-danger:hover {
+      background: #b52a37;
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <span class="nav-title">Kommiliste</span>
+    <span class="nav-links">
+      <a href="add_verkauf.html">Zurück</a>
+     <!-- Weitere Links nach Bedarf -->
+    </span>
+  </nav>
+  <div class="container">
+    <h2>Michis Kommiliste</h2>
+    <table class="verkauf-eingabe-tabelle">
+      <thead>
+        <tr>
+          <th>Datum</th>
+          <th>Preis</th>
+          <th>Kommissionsnummer</th>
+          <th>Artikel</th>
+          <th>Aktion</th>
+        </tr>
+        <tr>
+          <td>
+            <input type="date" id="datum" name="datum" class="form-control" required autocomplete="off">
+          </td>
+          <td>
+            <input type="number" id="preis" class="form-control" placeholder="Preis eingeben" step="0.01" required inputmode="decimal">
+          </td>
+          <td>
+            <input type="text" id="kommissionsnummer" class="form-control" placeholder="Kommissionsnummer eingeben">
+          </td>
+          <td>
+            <input type="text" id="artikel" class="form-control" placeholder="Artikel eingeben" required>
+          </td>
+          <td>
+            <button type="button" id="speichern-btn">Speichern</button>
+          </td>
+        </tr>
+      </thead>
+      <tbody id="verkauf-tabelle">
+        <!-- Verkäufe werden hier dynamisch eingefügt -->
+      </tbody>
+    </table>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+    const supabaseUrl = 'https://mibyeyujimmgucfgashg.supabase.co';
+    const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pYnlleXVqaW1tZ3VjZmdhc2hnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NTU2NzU2MiwiZXhwIjoyMDYxMTQzNTYyfQ.g0cUyzQcmuZ9lLjRnag5wawi0qp_Y9KoZMHSC2864YY';
+    const supabase = createClient(supabaseUrl, supabaseKey);
+
+    function formatCurrency(value) {
+      return Number(value).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+    }
+
+    const verkaufTabelle = document.getElementById('verkauf-tabelle');
+    const speichernBtn = document.getElementById('speichern-btn');
+
+    async function ladeVerkaeufeAusKommiliste() {
+      const { data, error } = await supabase
+        .from('kommiliste')
+        .select('*')
+        .order('datum', { ascending: false });
+
+      verkaufTabelle.innerHTML = '';
+      if (error) {
+        alert('Fehler beim Laden der Verkäufe aus kommiliste.');
+        return;
+      }
+      if (data && data.length > 0) {
+        data.forEach(eintrag => {
+          // Datum ins deutsche Format umwandeln
+          let datumDE = eintrag.datum;
+          if (/^\d{4}-\d{2}-\d{2}$/.test(datumDE)) {
+            const [y, m, d] = datumDE.split('-');
+            datumDE = `${d}.${m}.${y}`;
+          }
+          const row = document.createElement('tr');
+          row.innerHTML = `
+            <td>${datumDE}</td>
+            <td>${formatCurrency(eintrag.preis)}</td>
+            <td>${eintrag.kommissionsnummer || ''}</td>
+            <td>${eintrag.artikel || ''}</td>
+            <td><button class="btn-danger loesch-button">Löschen</button></td>
+          `;
+          verkaufTabelle.appendChild(row);
+        });
+      }
+    }
+
+    function korrigiereArtikelSchreibweise(text) {
+      if (!text) return '';
+      // Alles klein, dann ersten Buchstaben groß
+      let korrigiert = text.trim().toLowerCase();
+
+      // Beispielhafte Korrekturen für häufige Fehler
+      const korrekturen = {
+        'hosee': 'Hose',
+        'hose': 'Hose',
+        't-shrit': 'T-Shirt',
+        'jacke': 'Jacke',
+        // weitere Korrekturen nach Bedarf
+      };
+      if (korrekturen[korrigiert]) {
+        return korrekturen[korrigiert];
+      }
+      // Standard: nur erster Buchstabe groß
+      return korrigiert.charAt(0).toUpperCase() + korrigiert.slice(1);
+    }
+
+    if (speichernBtn) {
+      speichernBtn.addEventListener('click', async function(e) {
+        e.preventDefault();
+
+        const datum = document.getElementById('datum').value.trim();
+        const preis = document.getElementById('preis').value.trim();
+        const kommissionsnummer = document.getElementById('kommissionsnummer').value.trim();
+        const artikel = korrigiereArtikelSchreibweise(document.getElementById('artikel').value.trim());
+
+        if (!datum || !preis || !artikel) {
+          alert('Bitte alle Pflichtfelder ausfüllen!');
+          return;
+        }
+
+        // Eintrag direkt in kommiliste speichern
+        const { error } = await supabase
+          .from('kommiliste')
+          .insert([
+            {
+              datum: datum,
+              preis: parseFloat(preis.replace(',', '.')),
+              artikel: artikel,
+              kommissionsnummer: kommissionsnummer
+            }
+          ]);
+        if (error) {
+          alert('Fehler beim Speichern!');
+          return;
+        }
+
+        // Felder leeren (außer Datum)
+        document.getElementById('preis').value = '';
+        document.getElementById('kommissionsnummer').value = '';
+        document.getElementById('artikel').value = '';
+        document.getElementById('preis').focus();
+
+        // Tabelle neu laden
+        await ladeVerkaeufeAusKommiliste();
+
+        // Nach dem Speichern weiterleiten
+        window.location.href = 'add_verkauf.html';
+      });
+    }
+
+    // Löschbutton-Funktionalität (löscht auch aus Supabase)
+    verkaufTabelle.addEventListener('click', async function(event) {
+      if (event.target.classList.contains('loesch-button')) {
+        const row = event.target.closest('tr');
+        const zellen = row.querySelectorAll('td');
+        const datum = zellen[0].textContent;
+        const artikel = zellen[3].textContent;
+        // Lösche anhand von Datum und Artikel (besser wäre eine ID-Spalte!)
+        const { error } = await supabase
+          .from('kommiliste')
+          .delete()
+          .eq('datum', datum.split('.').reverse().join('-')) // zurück ins ISO-Format
+          .eq('artikel', artikel);
+        if (error) {
+          alert('Fehler beim Löschen!');
+          return;
+        }
+        await ladeVerkaeufeAusKommiliste();
+      }
+    });
+
+    // Beim Laden der Seite Verkäufe anzeigen
+    document.addEventListener('DOMContentLoaded', ladeVerkaeufeAusKommiliste);
+
+    // Datum vorbefüllen
+    const datumInput = document.getElementById('datum');
+    if (datumInput && !datumInput.value) {
+      const heute = new Date();
+      const yyyy = heute.getFullYear();
+      const mm = String(heute.getMonth() + 1).padStart(2, '0');
+      const dd = String(heute.getDate()).padStart(2, '0');
+      datumInput.value = `${yyyy}-${mm}-${dd}`;
+    }
+  </script>
+</body>
+</html>

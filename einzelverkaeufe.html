@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Einzelverkäufe</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background:#3a1d45; color:#e9d5f5; font-family: 'Arial', sans-serif; }
+        .table { background: #fff; color: #3a1d45; }
+        .status-offen     { background: #fffbe6 !important; color: #7d6608 !important; }
+        .status-bezahlt   { background: #e9f7ef !important; color: #186a3b !important; }
+        .status-storniert { background: #fdecea !important; color: #922b21 !important; }
+    </style>
+</head>
+<body>
+<div class="container mt-5">
+    <h2 class="mb-4" id="headline">Einzelverkäufe</h2>
+    <a href="#" id="zurueck-btn" class="btn btn-secondary mb-3">Zurück zur Übersicht</a>
+    <div id="verkauf-tabelle"></div>
+</div>
+<script type="module">
+
+import { supabase } from './supabase.js';
+
+function getQueryParam(name) {
+    const url = new URL(window.location.href);
+    return url.searchParams.get(name) || '';
+}
+
+const namefb = getQueryParam('namefb');
+const monat = getQueryParam('monat');
+
+// Parameter-Validierung
+function showError(msg, beispiel = '') {
+    let beispielLink = '';
+    if (beispiel) {
+        beispielLink = `<br>Beispiel: <code>${beispiel}</code>`;
+    }
+    document.getElementById('verkauf-tabelle').innerHTML = `<div class="alert alert-danger">${msg}${beispielLink}</div>`;
+    document.getElementById('headline').textContent = 'Einzelverkäufe – Fehler';
+    document.getElementById('zurueck-btn').style.display = 'none';
+}
+
+if (!namefb || !monat) {
+    showError('Fehlende Parameter.', '?namefb=Max%20Muster&monat=2024-07');
+    // Keine Exception werfen, nur anzeigen
+} else if (!/^\d{4}-\d{2}$/.test(monat)) {
+    showError('Ungültiges Monatsformat.', '2024-07');
+    // Keine Exception werfen, nur anzeigen
+} else {
+    // Zeitraum für den Monat bestimmen
+    let start = monat + '-01';
+    // Monat korrekt parsen (Monat - 1, da JS-Monate 0-basiert)
+    const [jahrStr, monatStr] = monat.split('-');
+    const jahr = Number(jahrStr);
+    const monatNum = Number(monatStr);
+    // Letzter Tag des Monats
+    const d = new Date(jahr, monatNum, 0);
+    let end = `${monat}-${String(d.getDate()).padStart(2, '0')}`;
+
+    document.getElementById('headline').textContent = `Einzelverkäufe von ${namefb} im Monat ${monat}`;
+    document.getElementById('zurueck-btn').href = `monats_uebersicht.html?monat=${encodeURIComponent(monat)}`;
+
+    async function ladeEintraege() {
+        // Kunden-ID holen
+        const { data: kunden, error: kundenError } = await supabase
+            .from('kunden')
+            .select('id')
+            .eq('anzeigename', namefb)
+            .limit(1);
+        if (kundenError || !kunden || kunden.length === 0) {
+            document.getElementById('verkauf-tabelle').innerHTML = '<div class="alert alert-danger">Kunde nicht gefunden.</div>';
+            return;
+        }
+        const kunde_id = kunden[0].id;
+        let eintraege = [];
+        // Verkäufe aus allen drei Tabellen holen
+        const tabellen = [
+            { name: 'verkauf', status: 'Offen' },
+            { name: 'bezahlt', status: 'Bezahlt' },
+            { name: 'storno', status: 'Storniert' }
+        ];
+        for (const tab of tabellen) {
+            const { data, error } = await supabase
+                .from(tab.name)
+                .select('datum, artikel, preis')
+                .eq('kunde_id', kunde_id)
+                .gte('datum', start)
+                .lte('datum', end);
+            if (!error && Array.isArray(data)) {
+                for (const eintrag of data) {
+                    eintraege.push({ ...eintrag, status: tab.status });
+                }
+            }
+        }
+        // Nach Datum sortieren
+        eintraege.sort((a, b) => (a.datum || '').localeCompare(b.datum || ''));
+        if (eintraege.length === 0) {
+            document.getElementById('verkauf-tabelle').innerHTML = '<div class="alert alert-info">Keine Einzelverkäufe für diesen Kunden im gewählten Monat.</div>';
+            return;
+        }
+        let html = `<table class="table table-bordered table-hover bg-white text-dark">
+            <thead class="table-dark">
+                <tr>
+                    <th>Datum</th>
+                    <th>Artikel</th>
+                    <th>Betrag</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>`;
+        for (const verkauf of eintraege) {
+            let statusClass = '';
+            if (verkauf.status === 'Offen') statusClass = 'status-offen';
+            else if (verkauf.status === 'Bezahlt') statusClass = 'status-bezahlt';
+            else if (verkauf.status === 'Storniert') statusClass = 'status-storniert';
+            html += `<tr class="${statusClass}">
+                <td>${verkauf.datum || ''}</td>
+                <td>${verkauf.artikel || ''}</td>
+                <td>${Number(verkauf.preis || 0).toLocaleString('de-DE', {minimumFractionDigits:2})} €</td>
+                <td class="${statusClass}">${verkauf.status || '-'}</td>
+            </tr>`;
+        }
+        html += '</tbody></table>';
+        document.getElementById('verkauf-tabelle').innerHTML = html;
+    }
+
+    ladeEintraege();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Stornierte Rechnungen</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #3a1d45; color: #e9d5f5; font-family: Arial, sans-serif; }
+    .navbar { background-color: #5f276e !important; }
+    .card { background-color: #5a2c66; color: #e9d5f5; border: 1px solid #8e44ad; }
+    .card-header { background-color: #6a317c; color: #fff; }
+    .badge { background-color: #c0392b; }
+    .table { color: #222; background-color: #fff; }
+    .table th, .table td { background-color: #fff; color: #222; }
+    .btn-outline-light { color: #6a317c; border-color: #6a317c; background: #fff; }
+    .btn-outline-light:hover { background: #6a317c; color: #fff; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</head>
+<body>
+  <nav class="navbar navbar-dark">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="rechnung.html">Zurück</a>
+      <span class="navbar-text">Stornierte Rechnungen</span>
+    </div>
+  </nav>
+  <div class="container mt-4">
+    <h1>Stornierte Rechnungen</h1>
+    <h4 class="mt-4">Rechnungen mit Status „storniert“</h4>
+    <div id="stornierteRechnungen"></div>
+    <!-- <h4 class="mt-5">Stornierte Verkäufe (Archiv)</h4> -->
+    <!-- <div id="stornoListe"></div> -->
+  </div>
+  <script>
+    // Supabase-Client initialisieren (korrekt für CDN)
+    const _supabase = window.supabase || window.Supabase;
+    const supabase = _supabase && _supabase.createClient
+      ? _supabase.createClient(
+          'https://mibyeyujimmgucfgashg.supabase.co',
+          'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pYnlleXVqaW1tZ3VjZmdhc2hnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NTU2NzU2MiwiZXhwIjoyMDYxMTQzNTYyfQ.g0cUyzQcmuZ9lLjRnag5wawi0qp_Y9KoZMHSC2864YY'
+        )
+      : null;
+    if (!supabase) {
+      document.getElementById('stornierteRechnungen').innerHTML = '<div class="alert alert-danger">Supabase konnte nicht initialisiert werden!</div>';
+      document.getElementById('stornoListe').innerHTML = '';
+      throw new Error('Supabase konnte nicht initialisiert werden!');
+    }
+
+    async function ladeStornierteRechnungen() {
+      // 1. Rechnungen mit Status storniert
+      const { data: rechnungen, error: rechnungenError } = await supabase
+        .from('rechnungen')
+        .select('*')
+        .eq('status', 'storniert')
+        .order('datum', { ascending: false });
+      let htmlRechnungen = '';
+      if (rechnungenError) {
+        htmlRechnungen = '<div class="alert alert-danger">Fehler beim Laden der stornierten Rechnungen!</div>';
+      } else if (!rechnungen || rechnungen.length === 0) {
+        htmlRechnungen = '<div class="alert alert-info">Keine stornierten Rechnungen gefunden.</div>';
+      } else {
+        htmlRechnungen = rechnungen.map(r => `
+          <div class="card mb-3">
+            <div class="card-header">
+              <strong>Rechnungsnummer:</strong> ${r.rechnungsnummer} <span class="badge ms-2">Storniert am: ${r.datum ? new Date(r.datum).toLocaleDateString() : '-'}</span><br>
+              <strong>Kunde:</strong> ${r.kunde || '-'}<br>
+              <strong>Betrag:</strong> ${r.betrag ? Number(r.betrag).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }) : '-'}<br>
+              <strong>Stornogrund:</strong> ${r.storno_grund || '-'}<br>
+              <button class="btn btn-outline-light btn-sm mt-2" onclick="zeigeArtikelPopup('${r.rechnungsnummer}')">Artikel anzeigen</button>
+            </div>
+            <div class="card-body">
+              <strong>Zeitraum:</strong> ${r.startdatum || '-'} bis ${r.enddatum || '-'}<br>
+              <strong>Gutschrift:</strong> ${r.gutschrift ? Number(r.gutschrift).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }) : '-'}<br>
+              <strong>Versand:</strong> ${r.versand ? Number(r.versand).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }) : '-'}
+            </div>
+          </div>
+        `).join('');
+      }
+      document.getElementById('stornierteRechnungen').innerHTML = htmlRechnungen;
+
+      // Verkäufe aus storno werden nicht mehr angezeigt
+    }
+
+    // Popup-Logik für Artikelanzeige
+    window.zeigeArtikelPopup = async function(rechnungsnummer) {
+      // Modal erzeugen, falls noch nicht vorhanden
+      let modal = document.getElementById('artikelModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.className = 'modal fade';
+        modal.id = 'artikelModal';
+        modal.tabIndex = -1;
+        modal.innerHTML = `
+          <div class=\"modal-dialog modal-lg\">
+            <div class=\"modal-content\">
+              <div class=\"modal-header\">
+                <h5 class=\"modal-title\">Artikel der Rechnung <span id=\"artikelModalRechnungsnummer\"></span></h5>
+                <button type=\"button\" class=\"btn-close\" data-bs-dismiss=\"modal\" aria-label=\"Schließen\"></button>
+              </div>
+              <div class=\"modal-body\" id=\"artikelModalBody\">
+                <div class=\"text-center\">Lade Artikel ...</div>
+              </div>
+              <div class=\"modal-footer\">
+                <button type=\"button\" class=\"btn btn-secondary\" data-bs-dismiss=\"modal\">Schließen</button>
+              </div>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+      }
+      document.getElementById('artikelModalRechnungsnummer').textContent = rechnungsnummer;
+      document.getElementById('artikelModalBody').innerHTML = '<div class="text-center">Lade Artikel ...</div>';
+
+      // Artikel aus storno-Tabelle laden
+      const { data: artikel, error: artikelError } = await supabase
+        .from('storno')
+        .select('artikel, menge, preis, kommissionsnummer')
+        .eq('rechnungsnummer', rechnungsnummer);
+
+      if (artikelError) {
+        document.getElementById('artikelModalBody').innerHTML = '<div class="alert alert-danger">Fehler beim Laden der Artikel!</div>';
+      } else if (!artikel || artikel.length === 0) {
+        document.getElementById('artikelModalBody').innerHTML = '<div class="alert alert-info">Keine Artikel gefunden.</div>';
+      } else {
+        document.getElementById('artikelModalBody').innerHTML = `
+          <table class=\"table table-sm\">
+            <thead>
+              <tr>
+                <th>Artikel</th>
+                <th>Menge</th>
+                <th>Preis</th>
+                <th>Kommissionsnummer</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${artikel.map(a => `
+                <tr>
+                  <td>${a.artikel}</td>
+                  <td>${a.menge}</td>
+                  <td>${a.preis ? Number(a.preis).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }) : '-'}</td>
+                  <td>${a.kommissionsnummer || '-'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+
+      // Bootstrap Modal anzeigen
+      const bsModal = new bootstrap.Modal(modal);
+      bsModal.show();
+    }
+    document.addEventListener('DOMContentLoaded', ladeStornierteRechnungen);
+  </script>
+</body>
+</html>

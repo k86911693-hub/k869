@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neuen Abschluß erstellen</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <script src="supabase.js" type="module"></script>
+    <script src="add_abschluss_kommission.js" type="module"></script>
+    <style>
+        body {
+            background-color: #3a1d45;
+            color: #e9d5f5;
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+        .navbar {
+            background-color: #6a317c;
+        }
+        .navbar a {
+            color: #e9d5f5 !important;
+        }
+        .navbar a:hover {
+            color: #cda6e0 !important;
+        }
+        .btn-primary {
+            background-color: #8e44ad;
+            border: none;
+        }
+        .btn-primary:hover {
+            background-color: #6a317c;
+        }
+        .form-select, .form-control {
+            background-color: #5a2c66;
+            border: 1px solid #8e44ad;
+            color: #e9d5f5;
+        }
+        .form-select:focus, .form-control:focus {
+            border-color: #8e44ad;
+            box-shadow: 0 0 0 0.25rem rgba(142, 68, 173, 0.25);
+        }
+        footer {
+            background-color: #6a317c;
+            color: #e9d5f5;
+            text-align: center;
+            padding: 15px 0;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="abschluss_kommission.html">Zurück</a>
+        </div>
+    </nav>
+
+    <!-- Hauptinhalt -->
+    <div class="container mt-5">
+        <h1>Neuen Abschluss erstellen</h1>
+        <div id="umsatz-info" class="alert alert-secondary" style="display:none;"></div>
+        <div id="prozent-info" class="alert alert-info" style="display:none;"></div>
+        <form id="rechnung-form">
+            <!-- Feld 'Rechnung für' entfernt -->
+
+            <!-- Autocomplete-Feld für Kommissionsnummer (immer sichtbar) -->
+            <div class="mb-3 position-relative" id="kommission-container">
+                <label for="kommissionsnummer" class="form-label">Kommissionsnummer</label>
+                <input type="text" class="form-control" id="kommissionsnummer" name="kommissionsnummer" placeholder="Kommissionsnummer suchen..." autocomplete="off">
+                <ul id="kommissionsnummer-suggestions" class="list-group mt-1" style="display: none;"></ul>
+            </div>
+
+            <!-- Zeitraum auswählen -->
+            <div class="mb-3">
+                <label for="startdatum" class="form-label">Startdatum</label>
+                <input type="date" class="form-control" id="startdatum" name="startdatum" required>
+            </div>
+            <div class="mb-3">
+                <label for="enddatum" class="form-label">Enddatum</label>
+                <input type="date" class="form-control" id="enddatum" name="enddatum" required>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Rechnung(en) erstellen</button>
+        </form>
+    </div>
+
+    <footer>
+        <p>&copy; 2025 Verkaufsverwaltung. Alle Rechte vorbehalten.</p>
+    </footer>
+</body>
+</html>

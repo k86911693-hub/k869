@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Übersicht Nichtzahler</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #3a1d45; color: #e9d5f5; }
+    h2 { text-align: center; margin-top: 2rem; }
+    .form-control, .form-select { background-color: #5a2c66; color: #e9d5f5; border: 1px solid #8e44ad; }
+    .btn-primary { background-color: #8e44ad; border: none; }
+    .btn-primary:hover { background-color: #732d91; }
+    .card { background-color: #5a2c66; border: 1px solid #8e44ad; margin-bottom: 1rem; }
+    table { border-collapse: collapse; width: 80%; margin: 2em auto 0 auto; background-color: #5a2c66; color: #e9d5f5; }
+    th, td { border: 1px solid #8e44ad; padding: 0.5em 1em; }
+    th { background: #6a317c; color: #e9d5f5; }
+    #add-form { width: 80%; margin: 2em auto 0 auto; background: #5a2c66; padding: 1em; border-radius: 8px; border: 1px solid #8e44ad; }
+    #add-form .form-group { display: flex; flex-direction: column; align-items: center; }
+    #add-form .autocomplete-wrapper { width: 300px; }
+    #add-form button { margin-top: 1em; }
+    #vorschlaege {
+      position: absolute;
+      left: 0;
+      top: 100%;
+      background-color: #5a2c66;
+      color: #e9d5f5;
+      border: 1px solid #8e44ad;
+      max-height: 150px;
+      overflow-y: auto;
+      z-index: 10;
+      width: 300px;
+      list-style: none;
+      padding-left: 0;
+      margin-top: 2px;
+    }
+    #vorschlaege li {
+      padding: 5px;
+      cursor: pointer;
+    }
+    #vorschlaege li:hover, #vorschlaege li.active {
+      background-color: #732d91;
+      color: #fff;
+    }
+    .autocomplete-wrapper { position: relative; display: inline-block; width: 300px; }
+    #add-status { margin-left: 1em; }
+    @media (max-width: 600px) {
+      #add-form, table { width: 98%; }
+      .autocomplete-wrapper { width: 98%; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar navbar-dark" style="background-color: #6a317c;">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="#">Nichtzahler</a>
+      <a href="verkauf.html" class="btn btn-outline-light">Zurück</a>
+    </div>
+  </nav>
+
+  <h2>Alle Nichtzahler</h2>
+
+  <form id="add-form" autocomplete="off" class="card p-3">
+    <div class="form-group">
+      <div class="autocomplete-wrapper">
+        <input type="text" id="anzeigename" class="form-control" placeholder="Name anzeigen" required autocomplete="off">
+        <ul id="vorschlaege" style="display:none;"></ul>
+      </div>
+      <button type="submit" class="btn btn-primary">Nichtzahler hinzufügen</button>
+      <span id="add-status"></span>
+    </div>
+  </form>
+
+  <div id="nichtzahler-liste"></div>
+
+  <script>
+    // Supabase initialisieren
+    const supabaseUrl = 'https://mibyeyujimmgucfgashg.supabase.co';
+    const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pYnlleXVqaW1tZ3VjZmdhc2hnIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NTU2NzU2MiwiZXhwIjoyMDYxMTQzNTYyfQ.g0cUyzQcmuZ9lLjRnag5wawi0qp_Y9KoZMHSC2864YY';
+    const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+    // Nichtzahler anzeigen
+    async function zeigeNichtzahler() {
+      const { data: kunden, error } = await supabase
+        .from('kunden')
+        .select('id, anzeigename, kundennummer')
+        .eq('nicht_zahler', true);
+
+      const container = document.getElementById('nichtzahler-liste');
+      if (error) {
+        container.innerHTML = '<p style="color:red;">Fehler beim Laden!</p>';
+        return;
+      }
+      if (!kunden || kunden.length === 0) {
+        container.innerHTML = '<p>Keine Nichtzahler gefunden.</p>';
+        return;
+      }
+
+      let html = '<table class="table table-striped table-hover"><thead><tr><th>Name</th><th>Kundennummer</th><th>Aktion</th></tr></thead><tbody>';
+      kunden.forEach(k => {
+        html += `<tr>
+          <td>${k.anzeigename}</td>
+          <td>${k.kundennummer ?? ''}</td>
+          <td>
+            <button class="btn btn-success btn-sm remove-nz" data-anzeigename="${encodeURIComponent(k.anzeigename)}">Nichtzahler entfernen</button>
+          </td>
+        </tr>`;
+      });
+      html += '</tbody></table>';
+      container.innerHTML = html;
+
+      // Event-Listener für alle "Nichtzahler entfernen"-Buttons
+      document.querySelectorAll('.remove-nz').forEach(btn => {
+        btn.onclick = async function() {
+          const anzeigename = decodeURIComponent(this.getAttribute('data-anzeigename'));
+          if (!anzeigename) return;
+          const { error } = await supabase
+            .from('kunden')
+            .update({ nicht_zahler: false })
+            .eq('anzeigename', anzeigename);
+          if (error) {
+            alert('Fehler beim Entfernen!');
+          } else {
+            zeigeNichtzahler();
+          }
+        };
+      });
+    }
+
+    // Formular zum Hinzufügen eines Nichtzahlers
+    document.getElementById('add-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const anzeigename = document.getElementById('anzeigename').value.trim();
+      const status = document.getElementById('add-status');
+      status.textContent = '';
+
+      if (!anzeigename) {
+        status.textContent = 'Bitte einen Namen auswählen!';
+        status.style.color = 'red';
+        return;
+      }
+
+      // Prüfen, ob Kunde existiert
+      const { data: kunde, error: suchError } = await supabase
+        .from('kunden')
+        .select('id')
+        .eq('anzeigename', anzeigename)
+        .single();
+
+      if (suchError && suchError.code !== 'PGRST116') { // PGRST116 = kein Eintrag gefunden
+        status.textContent = 'Fehler bei der Suche!';
+        status.style.color = 'red';
+        return;
+      }
+
+      if (kunde) {
+        // Kunde existiert, als Nichtzahler markieren
+        const { error } = await supabase
+          .from('kunden')
+          .update({ nicht_zahler: true })
+          .eq('anzeigename', anzeigename);
+
+        if (error) {
+          status.textContent = 'Fehler beim Hinzufügen!';
+          status.style.color = 'red';
+        } else {
+          status.textContent = 'Nichtzahler hinzugefügt!';
+          status.style.color = 'lightgreen';
+          document.getElementById('add-form').reset();
+          zeigeNichtzahler();
+        }
+      } else {
+        // Kunde existiert nicht, neu anlegen
+        const namefb = anzeigename
+          .replace(/ä/g, "ae")
+          .replace(/ö/g, "oe")
+          .replace(/ü/g, "ue")
+          .replace(/ß/g, "ss");
+
+        const { error } = await supabase
+          .from('kunden')
+          .insert([{ namefb, anzeigename: anzeigename, nicht_zahler: true }]);
+
+        if (error) {
+          status.textContent = 'Fehler beim Anlegen!';
+          status.style.color = 'red';
+        } else {
+          status.textContent = 'Neuer Nichtzahler angelegt!';
+          status.style.color = 'lightgreen';
+          document.getElementById('add-form').reset();
+          zeigeNichtzahler();
+        }
+      }
+    });
+
+    // Autovervollständigung für das Namensfeld
+    const nameInput = document.getElementById('anzeigename');
+    const vorschlaegeListe = document.getElementById('vorschlaege');
+    let vorschlaege = [];
+    let aktuellerIndex = -1;
+
+    nameInput.addEventListener('input', async () => {
+      const eingabe = nameInput.value.trim();
+      aktuellerIndex = -1;
+
+      if (eingabe.length < 2) {
+        vorschlaegeListe.style.display = 'none';
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('kunden')
+        .select('anzeigename')
+        .ilike('anzeigename', `%${eingabe}%`)
+        .limit(10);
+
+      vorschlaegeListe.innerHTML = '';
+      vorschlaege = data || [];
+      if (error || !data || data.length === 0) {
+        vorschlaegeListe.style.display = 'none';
+        return;
+      }
+
+      data.forEach((kunde, i) => {
+        const li = document.createElement('li');
+        li.textContent = kunde.anzeigename;
+        li.dataset.index = i;
+        li.onclick = () => {
+          nameInput.value = kunde.anzeigename;
+          vorschlaegeListe.style.display = 'none';
+        };
+        vorschlaegeListe.appendChild(li);
+      });
+      vorschlaegeListe.style.display = 'block';
+    });
+
+    // Pfeiltasten-Navigation und Auswahl per Enter/Tab
+    nameInput.addEventListener('keydown', async (event) => {
+      if (event.key === 'Tab') {
+        const eingegebenerName = nameInput.value.trim();
+        if (eingegebenerName.length === 0) return;
+
+        // Prüfen, ob Vorschläge im Dropdown vorhanden sind
+        const items = vorschlaegeListe.querySelectorAll('li');
+        if (items.length > 0) {
+          // Wenn Vorschläge vorhanden sind, keine Neuanlage
+          return;
+        }
+
+        // Prüfen, ob der Kunde schon existiert
+        const { data, error } = await supabase
+          .from('kunden')
+          .select('id')
+          .eq('anzeigename', eingegebenerName);
+
+        if (error) {
+          console.error('Fehler bei der Kundensuche:', error);
+          return;
+        }
+
+        if (!data || data.length === 0) {
+          // Kunde existiert nicht, Bestätigung einholen
+          const bestaetigung = confirm(`Kunde "${eingegebenerName}" neu als Nichtzahler speichern?`);
+          if (bestaetigung) {
+            // namefb generieren (Umlaute ersetzen)
+            const namefb = eingegebenerName
+              .replace(/ä/g, "ae")
+              .replace(/ö/g, "oe")
+              .replace(/ü/g, "ue")
+              .replace(/ß/g, "ss");
+
+            const { error: insertError } = await supabase
+              .from('kunden')
+              .insert([{ namefb, anzeigename: eingegebenerName, nicht_zahler: true }]);
+
+            if (insertError) {
+              alert('Fehler beim Anlegen!');
+            } else {
+              document.getElementById('add-status').textContent = 'Neuer Nichtzahler angelegt!';
+              document.getElementById('add-status').style.color = 'lightgreen';
+              document.getElementById('add-form').reset();
+              zeigeNichtzahler();
+            }
+          } else {
+            nameInput.value = '';
+          }
+        }
+      }
+    });
+
+    function markiereVorschlag(items, index) {
+      items.forEach((item, i) => {
+        if (i === index) {
+          item.classList.add('active');
+          item.scrollIntoView({ block: 'nearest' });
+        } else {
+          item.classList.remove('active');
+        }
+      });
+    }
+
+    // Vorschläge ausblenden, wenn außerhalb geklickt wird
+    document.addEventListener('click', function(e) {
+      if (!vorschlaegeListe.contains(e.target) && e.target !== nameInput) {
+        vorschlaegeListe.style.display = 'none';
+      }
+    });
+
+    zeigeNichtzahler();
+  </script>
+</body>
+</html>

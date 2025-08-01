@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eingelöste Gutschriften</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- WLAN-Icon entfernt -->
+  <script src="supabase.js" type="module"></script>
+  <script type="module">
+// WLAN-Statusanzeige entfernt
+
+import { supabase } from './supabase.js';
+
+// IndexedDB Hilfsfunktionen für Gutschriften
+const idbProm = (storeName) => {
+    return new Promise((resolve, reject) => {
+        let existierendeVersion = 1;
+        const checkReq = indexedDB.open('verkaufAppDB');
+        let checked = false;
+        checkReq.onsuccess = () => {
+            if (!checked) {
+                checked = true;
+                existierendeVersion = checkReq.result.version;
+                checkReq.result.close();
+                openMitVersion(existierendeVersion);
+            }
+        };
+        checkReq.onupgradeneeded = (e) => {
+            existierendeVersion = e.newVersion;
+            checkReq.result.close();
+            openMitVersion(existierendeVersion);
+        };
+        checkReq.onerror = () => {
+            reject(checkReq.error);
+        };
+        function openMitVersion(version) {
+            const open = indexedDB.open('verkaufAppDB', version < 4 ? 4 : version);
+            open.onupgradeneeded = () => {
+                const db = open.result;
+                if (!db.objectStoreNames.contains('gutschrift')) db.createObjectStore('gutschrift');
+            };
+            open.onsuccess = () => {
+                const db = open.result;
+                if (!db.objectStoreNames.contains('gutschrift')) {
+                    // Upgrade erzwingen
+                    const nextVersion = db.version + 1;
+                    db.close();
+                    const req2 = indexedDB.open('verkaufAppDB', nextVersion);
+                    req2.onupgradeneeded = () => {
+                        const db2 = req2.result;
+                        if (!db2.objectStoreNames.contains('gutschrift')) db2.createObjectStore('gutschrift');
+                    };
+                    req2.onsuccess = () => resolve(req2.result);
+                    req2.onerror = () => reject(req2.error);
+                    return;
+                }
+                resolve(db);
+            };
+            open.onerror = () => reject(open.error);
+        }
+    });
+};
+async function idbGet(store, key) {
+    const db = await idbProm(store);
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readonly');
+        const req = tx.objectStore(store).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    const tabelle = document.getElementById('eingeloeste-gutschrift-tabelle');
+
+    try {
+        let gutschriften = [];
+        if (navigator.onLine) {
+            // Nur eingelöste Gutschriften abrufen
+            const { data, error } = await supabase
+                .from('gutschrift')
+                .select('*');
+            if (error) {
+                console.error('Fehler beim Abrufen der Gutschriften:', error);
+                alert('Fehler beim Laden der Gutschriften.');
+                return;
+            }
+            gutschriften = (data || []).filter(g => g.eingelost === true);
+            // In IndexedDB speichern (Key: all)
+            try {
+                const db = await idbProm('gutschrift');
+                const tx = db.transaction('gutschrift', 'readwrite');
+                tx.objectStore('gutschrift').put(data || [], 'all');
+                await new Promise((res, rej) => {
+                    tx.oncomplete = res;
+                    tx.onerror = rej;
+                });
+            } catch (e) { /* ignore */ }
+        } else {
+            // Offline: Gutschriften aus IndexedDB
+            try {
+                const cached = await idbGet('gutschrift', 'all');
+                if (Array.isArray(cached)) {
+                    gutschriften = cached.filter(g => g.eingelost === true);
+                } else {
+                    gutschriften = [];
+                }
+            } catch (e) {
+                gutschriften = [];
+            }
+        }
+
+        // Anzeigenamen aus Kundentabelle holen (nur online)
+        const namefbListe = [...new Set(gutschriften.map(g => g.namefb).filter(Boolean))];
+        let anzeigenamenMap = {};
+        if (navigator.onLine && namefbListe.length > 0) {
+            const { data: kunden, error: kundenError } = await supabase
+                .from('kunden')
+                .select('namefb, anzeigename')
+                .in('namefb', namefbListe);
+            if (!kundenError && kunden) {
+                kunden.forEach(k => {
+                    anzeigenamenMap[k.namefb] = k.anzeigename || k.namefb;
+                });
+            }
+        }
+
+        tabelle.innerHTML = '';
+
+        function formatDatumISOtoDE(iso) {
+            if (!iso) return '-';
+            const d = new Date(iso);
+            const tag = String(d.getDate()).padStart(2, '0');
+            const monat = String(d.getMonth() + 1).padStart(2, '0');
+            const jahr = d.getFullYear();
+            return `${tag}.${monat}.${jahr}`;
+        }
+        gutschriften.forEach(gutschrift => {
+            const anzeigename = anzeigenamenMap[gutschrift.namefb] || gutschrift.namefb || '-';
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${gutschrift.nummer || '-'}</td>
+                <td>${anzeigename}</td>
+                <td>${gutschrift.datum ? formatDatumISOtoDE(gutschrift.datum) : '-'}</td>
+                <td>${gutschrift.grund || '-'}</td>
+                <td>${gutschrift.betrag !== undefined && gutschrift.betrag !== null ? Number(gutschrift.betrag).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }) : '-'}</td>
+                <td>${gutschrift.eingeloest_am ? formatDatumISOtoDE(gutschrift.eingeloest_am) : '-'}</td>
+            `;
+            tabelle.appendChild(row);
+        });
+    } catch (err) {
+        console.error('Unerwarteter Fehler:', err);
+        alert('Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es erneut.');
+    }
+});
+  </script>
+  <style>
+    body {
+      background-color: #3a1d45;
+      color: #e9d5f5;
+    }
+    .navbar { background-color: #6a317c; }
+    .table { background-color: #5a2c66; color: #e9d5f5; }
+    .table th { background-color: #8e44ad; }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-dark mb-4">
+  <div class="container-fluid">
+    <span class="navbar-brand">Eingelöste Gutschriften</span>
+    <div class="ms-auto d-flex align-items-center">
+      <a href="gutschrift.html" class="btn btn-outline-light me-2">Zurück</a>
+      <!-- WLAN-Icon entfernt -->
+    </div>
+  </div>
+</nav>
+<div class="container">
+  <table class="table table-bordered">
+    <thead>
+      <tr>
+        <th>Nummer</th>
+        <th>NameFB</th>
+        <th>Datum</th>
+        <th>Grund</th>
+        <th>Betrag</th>
+        <th>Eingelöst am</th>
+      </tr>
+    </thead>
+    <tbody id="eingeloeste-gutschrift-tabelle">
+      <!-- Hier fügt JS die Zeilen ein -->
+    </tbody>
+  </table>
+</div>
+</body>
+</html>

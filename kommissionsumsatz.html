@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kommissionsumsatz pro Monat</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        body { background-color: #3a1d45; color: #e9d5f5; font-family: 'Arial', sans-serif; }
+        .navbar { background-color: #6a317c; }
+        .navbar a { color: #e9d5f5 !important; }
+        .navbar a:hover { color: #cda6e0 !important; }
+        footer { background-color: #6a317c; color: #e9d5f5; text-align: center; padding: 15px 0; }
+        .table { background: #fff; color: #222; }
+        .table thead th {
+            background: #f8f9fa;
+            color: #6a317c;
+            font-weight: bold;
+            border-bottom: 2px solid #6a317c;
+        }
+        .table-striped>tbody>tr:nth-of-type(odd) {
+            background-color: #f3e6fa;
+        }
+        .table-hover>tbody>tr:hover {
+            background-color: #ffe066 !important;
+        }
+        .badge.bg-primary, .badge.bg-success, .badge.bg-warning {
+            font-size: 1.1em;
+            padding: 0.7em 1.2em;
+            border-radius: 1.5em;
+            box-shadow: 0 2px 8px rgba(106,49,124,0.08);
+        }
+        .badge.bg-warning.text-dark {
+            background-color: #ffe066 !important;
+            color: #6a317c !important;
+        }
+        .result-header {
+            background: #fff;
+            border-radius: 1em;
+            box-shadow: 0 2px 12px rgba(58,29,69,0.08);
+            padding: 1.2em 1.5em;
+            margin-bottom: 2em;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2em;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .result-date {
+            color: #6a317c;
+            margin-top: 2em;
+            margin-bottom: 0.5em;
+            font-weight: bold;
+            letter-spacing: 0.03em;
+            font-size: 1.2em;
+            display: flex;
+            align-items: center;
+            gap: 0.5em;
+        }
+        @media (max-width: 600px) {
+            .result-header { flex-direction: column; gap: 1em; }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <span class="navbar-brand">
+                <img src="logo/logo.png" alt="Logo" style="height: 40px; margin-right: 10px; vertical-align: middle;">
+                <i class="bi bi-bar-chart-line"></i> Kommissionsumsatz pro Monat
+            </span>
+            <div class="ms-auto">
+                <a href="kommission.html" class="btn btn-info me-2">Kommissionen</a>
+                <a href="abschluss_kommission.html" class="btn btn-primary me-2">Abschluss Kommission</a>
+                <a href="index.html" class="btn btn-outline-light me-2">Home</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <div class="text-center mb-4">
+            <h1>Kommissionsverkauf-Suche</h1>
+            <p>Suche und filtere alle Kommissionsverkäufe (aus Tabelle <b>verkauf</b>) nach Kommissionsnummer, NameFB oder Artikel.</p>
+        </div>
+<form id="kommissions-suchform" class="mb-4 d-flex flex-wrap gap-3 justify-content-center">
+    <div class="d-flex align-items-center gap-3 w-100 mb-2" style="justify-content:center;">
+        <label class="form-label mb-0">Filter:</label>
+        <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" name="gruppierung" id="group-jahr" value="jahr" checked>
+            <label class="form-check-label" for="group-jahr">Jahr</label>
+        </div>
+        <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" name="gruppierung" id="group-monat" value="monat">
+            <label class="form-check-label" for="group-monat">Monat</label>
+        </div>
+    </div>
+    <div>
+        <label for="suchbegriff" class="form-label">Kommissionsnummer</label>
+        <input type="text" class="form-control" id="suchbegriff" placeholder="Kommissionsnummer" list="autocomplete-kommissionsnummer">
+        <datalist id="autocomplete-kommissionsnummer"></datalist>
+    </div>
+    <div id="jahr-container" style="display:none;">
+        <label for="jahr" class="form-label">Jahr</label>
+        <input type="number" class="form-control" id="jahr" min="2000" max="2100" step="1" value="2025">
+    </div>
+    <div id="monat-container" style="display:none;">
+        <label for="monat" class="form-label">Monat</label>
+        <input type="month" class="form-control" id="monat">
+    </div>
+    <button type="submit" class="btn btn-success align-self-end">Suchen</button>
+</form>
+        <div id="kommissions-tabelle" class="mt-4"></div>
+    </div>
+
+    <footer class="mt-auto">
+        <div class="container">
+            <p>&copy; 2025 Kommissionsverwaltung. Alle Rechte vorbehalten.</p>
+        </div>
+    </footer>
+
+    <script type="module">
+import { supabase } from './supabase.js';
+
+const suchbegriffInput = document.getElementById('suchbegriff');
+const datalist = document.getElementById('autocomplete-kommissionsnummer');
+
+async function ladeKommissionsnummern() {
+    const { data, error } = await supabase
+        .from('kommissionen')
+        .select('kommissionsnummer');
+    if (error || !data) return;
+    datalist.innerHTML = '';
+    data.forEach(k => {
+        if (k.kommissionsnummer) {
+            const option = document.createElement('option');
+            option.value = k.kommissionsnummer;
+            datalist.appendChild(option);
+        }
+    });
+}
+ladeKommissionsnummern();
+
+
+
+function aktuellerMonat() {
+    const heute = new Date();
+    return heute.toISOString().slice(0,7);
+}
+
+const suchform = document.getElementById('kommissions-suchform');
+const jahrInput = document.getElementById('jahr');
+const monatInput = document.getElementById('monat');
+const tabelle = document.getElementById('kommissions-tabelle');
+const gruppierungInputs = document.querySelectorAll('input[name="gruppierung"]');
+
+function getGruppierung() {
+    return document.querySelector('input[name="gruppierung"]:checked')?.value || 'monat';
+}
+
+// Initiale Sichtbarkeit setzen
+function updateInputVisibility() {
+    const gruppierung = getGruppierung();
+    document.getElementById('jahr-container').style.display = gruppierung === 'jahr' ? '' : 'none';
+    document.getElementById('monat-container').style.display = gruppierung === 'monat' ? '' : 'none';
+}
+
+jahrInput.value = new Date().getFullYear();
+monatInput.value = aktuellerMonat();
+updateInputVisibility();
+
+// Initialwerte setzen
+jahrInput.value = new Date().getFullYear();
+monatInput.value = aktuellerMonat();
+updateInputVisibility();
+ladeKommissionsVerkaeufe();
+
+suchform.addEventListener('submit', function(e) {
+    e.preventDefault();
+    ladeKommissionsVerkaeufe();
+});
+
+
+
+gruppierungInputs.forEach(input => {
+    input.addEventListener('change', () => {
+        updateInputVisibility();
+        ladeKommissionsVerkaeufe();
+    });
+});
+
+async function ladeKommissionsVerkaeufe() {
+    const suchbegriff = (suchbegriffInput.value || '').trim();
+
+    const gruppierung = getGruppierung();
+
+
+    let monatStr = '';
+    if (gruppierung === 'jahr') {
+        monatStr = jahrInput.value ? jahrInput.value : '';
+    } else if (gruppierung === 'monat') {
+        monatStr = monatInput.value;
+    }
+
+    if (!suchbegriff) {
+        tabelle.innerHTML = '<div class="alert alert-info">Bitte Kommissionsnummer auswählen.</div>';
+        return;
+    }
+    if (!monatStr) {
+        tabelle.innerHTML = `<div class="alert alert-info">Bitte ${gruppierung === 'jahr' ? 'Jahr' : 'Monat'} auswählen.</div>`;
+        return;
+    }
+
+    // Hole alle Daten wie gehabt
+    const { data: verkaeufe, error } = await supabase
+        .rpc('auswertung_verkauf_und_bezahlt_mit_kunde', {
+            monat: monatStr,
+            kommissionsnummer_input: suchbegriff
+        });
+
+    if (error) {
+        tabelle.innerHTML = `<div class="text-danger">Fehler beim Laden!<br>${error.message || JSON.stringify(error)}</div>`;
+        return;
+    }
+    if (!verkaeufe || !verkaeufe.length) {
+        tabelle.innerHTML = '<div class="alert alert-info">Keine Kommissionsverkäufe gefunden.</div>';
+        return;
+    }
+
+    // Filter nach Auswahl
+    let gefiltert = verkaeufe;
+    if (gruppierung === 'jahr') {
+        const jahr = monatStr.slice(0, 4);
+        gefiltert = verkaeufe.filter(v => String(v.jahr) === jahr);
+    } else if (gruppierung === 'monat') {
+        const [jahr, monat] = monatStr.split('-');
+        gefiltert = verkaeufe.filter(v => String(v.jahr) === jahr && String(v.monat_nr).padStart(2, '0') === monat);
+    }
+
+    // Sortiere nach Datum absteigend
+    gefiltert.sort((a, b) => (b.verkaufsdatum || '').localeCompare(a.verkaufsdatum || ''));
+
+    // Summen aus erster Zeile übernehmen (werden von der SQL-Funktion geliefert)
+    let gesamtverkauf = gefiltert[0]?.gesamtverkauf || 0;
+    let summe = gefiltert[0]?.summe_effektiv || 0;
+    let auszahlungsbetrag = gefiltert[0]?.auszahlungsbetrag || 0;
+    let effektiveEinnahmen = (gesamtverkauf - summe) + (summe - auszahlungsbetrag);
+
+    let html = `
+        <div class="result-header d-flex flex-row flex-nowrap justify-content-center align-items-stretch gap-3 mb-4" style="overflow-x:auto; background: transparent; box-shadow: none; padding: 0;">
+            <div class="card h-100 border-0 shadow-sm text-center p-3 flex-shrink-0" style="min-width: 200px; border-radius: 1em; background: linear-gradient(135deg,#f8f9fa,#e9d5f5 80%);">
+                <div class="mb-2"><i class="bi bi-box-seam" style="font-size:2.5rem;color:#6a317c;"></i></div>
+                <div class="fw-bold" style="font-size: 1.1em; color:#6a317c;">Artikel</div>
+                <div class="fs-3 fw-bold">${verkaeufe.length}</div>
+            </div>
+            <div class="card h-100 border-0 shadow-sm text-center p-3 flex-shrink-0" style="min-width: 200px; border-radius: 1em; background: linear-gradient(135deg,#f8f9fa,#ffe066 80%);">
+                <div class="mb-2"><i class="bi bi-graph-up" style="font-size:2.5rem;color:#b8860b;"></i></div>
+                <div class="fw-bold" style="font-size: 1.1em; color:#b8860b;">Gesamtverkauf</div>
+                <div class="fs-3 fw-bold">${gesamtverkauf.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}</div>
+            </div>
+            <div class="card h-100 border-0 shadow-sm text-center p-3 flex-shrink-0" style="min-width: 200px; border-radius: 1em; background: linear-gradient(135deg,#f8f9fa,#d1f5e0 80%);">
+                <div class="mb-2"><i class="bi bi-cash-coin" style="font-size:2.5rem;color:#198754;"></i></div>
+                <div class="fw-bold" style="font-size: 1.1em; color:#198754;">Summe (effektiv)</div>
+                <div class="fs-3 fw-bold">${summe.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}</div>
+            </div>
+            <div class="card h-100 border-0 shadow-sm text-center p-3 flex-shrink-0" style="min-width: 200px; border-radius: 1em; background: linear-gradient(135deg,#f8f9fa,#bde0fe 80%);">
+                <div class="mb-2"><i class="bi bi-wallet2" style="font-size:2.5rem;color:#0dcaf0;"></i></div>
+                <div class="fw-bold" style="font-size: 1.1em; color:#0dcaf0;">Auszahlungsbetrag</div>
+                <div class="fs-3 fw-bold">${auszahlungsbetrag.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}</div>
+            </div>
+            <div class="card h-100 border-0 shadow-sm text-center p-3 flex-shrink-0" style="min-width: 200px; border-radius: 1em; background: linear-gradient(135deg,#f8f9fa,#e0e0e0 80%);">
+                <div class="mb-2"><i class="bi bi-calculator" style="font-size:2.5rem;color:#6c757d;"></i></div>
+                <div class="fw-bold" style="font-size: 1.1em; color:#6c757d;">Effektive Einnahmen</div>
+                <div class="fs-3 fw-bold">${effektiveEinnahmen.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}</div>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-striped table-hover table-bordered table-sm mb-0" style="border-radius:1em; overflow:hidden;">
+                <thead class="table-light">
+                    <tr>
+                        <th>Datum</th>
+                        <th>Artikel</th>
+                        <th>Kunde</th>
+                        <th class="text-end" style="width:140px;">Preis</th>
+                    </tr>
+                </thead>
+                <tbody>
+    `;
+    gefiltert.forEach(v => {
+        html += `
+            <tr>
+                <td>${v.verkaufsdatum ? new Date(v.verkaufsdatum).toLocaleDateString('de-DE') : ''}</td>
+                <td>${v.artikelname || ''}</td>
+                <td>${v.kundenname || ''}</td>
+                <td class="text-end fw-bold">${Number(v.effektiver_preis).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}</td>
+            </tr>
+        `;
+    });
+    html += `
+                </tbody>
+            </table>
+        </div>
+    `;
+    tabelle.innerHTML = html;
+}
+
+// Event-Listener für Radio-Buttons, damit Umschalten sofort filtert:
+gruppierungInputs.forEach(input => {
+    input.addEventListener('change', ladeKommissionsVerkaeufe);
+});
+    </script>
+</body>
+</html>
